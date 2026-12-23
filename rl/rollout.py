@@ -46,7 +46,7 @@ def eval_faults():
 
 def chat(policy, msgs, seed, tools=True):
     from core import sandbox
-    body = dict(model=policy, messages=msgs, tools=[sandbox.TOOL], tool_choice="auto" if tools else "none", max_tokens=MAX_TOKENS,
+    body = dict(model=policy, messages=msgs, tools=[json.loads(json.dumps(sandbox.TOOL, sort_keys=True))],   # as ws_eval: same tokens tool_choice="auto" if tools else "none", max_tokens=MAX_TOKENS,
                 seed=seed, temperature=TEMPERATURE, top_p=TOP_P, reasoning_effort="none", return_token_ids=True)
     for wait in (5, 15, 45, 120, 300):
         try:

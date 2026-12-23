@@ -10,7 +10,7 @@ TRAIN = os.path.expanduser(E("TRAIN", "~/dataset_final/train.jsonl"))
 VALID = os.path.expanduser(E("VALID", "~/dataset_final/validation.jsonl"))
 OUT = os.path.expanduser(E("OUT", "~/train/out"))
 INIT_ADAPTER = os.path.expanduser(E("INIT_ADAPTER", ""))  # start from this LoRA adapter folder instead of a fresh LoRA
-MAX_LEN = 16384            # longest of the 902 examples is 14,589 tokens (p95 9.5k); longer rows are dropped, not cut
+MAX_LEN = int(os.environ.get("MAX_LEN", 16384))            # longest of the 902 examples is 14,589 tokens (p95 9.5k); longer rows are dropped, not cut
 REASONING_EFFORT = "off"   # the transcripts have no thinking, so train the no-thinking format
 LORA_R, LORA_ALPHA = 16, 16  # serve with vllm --enable-lora --max-lora-rank 16
 # attention + Gated DeltaNet projections: all LoRA-able in vLLM's Qwen4 (qkv_proj, in_proj_qkvz, o_proj, out_proj).

@@ -18,6 +18,7 @@ if [ -n "$LORA_DIR" ]; then
   for d in "$LORA_DIR"/ckpt-*; do EXTRA+=("$(basename "$d")=$d"); done
 fi
 MAX_LEN=${MAX_LEN:-300000}
+[ -n "${VLLM_EXTRA:-}" ] && EXTRA+=($VLLM_EXTRA)   # e.g. VLLM_EXTRA=--enforce-eager
 [ -n "${NO_SPEC:-}" ] || EXTRA+=(--speculative-config '{"method":"mtp","num_speculative_tokens":3,"index_share_for_mtp_iteration":true}')
 exec ~/vllm_env/bin/vllm serve ~/models/Qwen4-35B-A3B-FP8 \
   --served-model-name qwen4-35b-a3b \
