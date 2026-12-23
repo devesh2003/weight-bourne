@@ -10,3 +10,4 @@ out/
 runs/
 __pycache__/
 *.log
+rl/tiny_qwen4/

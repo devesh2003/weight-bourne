@@ -4,6 +4,7 @@
 # Every stage leaves ~/rl/out/<stage>.done, so running it again continues after the last finished stage.
 set -euo pipefail
 EPISODES=${EPISODES:-2000}        # self-play episodes
+PILOT=${PILOT:-60}                # first this many; the full run only if some proposed fault was verified or some solver repaired one
 WORKERS=${WORKERS:-12}            # parallel WeightSmith sandboxes (production used 12 on one H100)
 O=~/rl/out; mkdir -p $O
 log() { echo "$(date -u +%H:%M) $*"; }
@@ -38,24 +39,45 @@ done_ pick || {
 BEST=~/train/out/adapters/$(cat $O/best_sft.txt)
 mkdir -p $O/serve_best && ln -sfn $BEST $O/serve_best/ckpt-best
 
-# 3. self-play with the best adapter as both proposer and solver
+# 3. self-play with the best adapter as both proposer and solver. A pilot first: if nothing in it was verified and repaired, the
+#    full run would burn hours for nothing, so skip to RLVR from the best SFT adapter (marker skip_selfplay).
+sp_count() { python3 - "$O/selfplay/episodes.jsonl" <<'PY'
+import json, sys
+v = s = 0
+for l in open(sys.argv[1]) if __import__("os").path.exists(sys.argv[1]) else []:
+    try: e = json.loads(l)
+    except ValueError: continue
+    v += e.get("role") == "proposer" and bool(e.get("verified")); s += e.get("role") == "solver" and e.get("outcome") == "kept"
+print(v, s)
+PY
+}
 done_ selfplay || {
   serve $O/serve_best
-  cd ~/weightsmith_qwen/ds && ../env/bin/python ~/rl/selfplay.py --episodes $EPISODES --llm ckpt-best --workers $WORKERS --out $O/selfplay
+  cd ~/weightsmith_qwen/ds
+  ../env/bin/python ~/rl/selfplay.py --episodes $PILOT --llm ckpt-best --workers $WORKERS --out $O/selfplay
+  read V S <<< "$(sp_count)"; log "self-play pilot: $V verified proposals, $S repaired solver episodes"
+  if [ "$V" -ge 3 ] || [ "$S" -ge 1 ]; then
+    ../env/bin/python ~/rl/selfplay.py --episodes $EPISODES --llm ckpt-best --workers $WORKERS --out $O/selfplay
+    read V S <<< "$(sp_count)"; log "self-play: $V verified proposals, $S repaired solver episodes"
+  else
+    log "self-play pilot found nothing to learn from: skipping self-play SFT, RLVR starts from the best SFT adapter"; touch $O/skip_selfplay
+  fi
   mark selfplay; }
+skip() { [ -f $O/skip_selfplay ]; }
 
 # 4. keep only the good episodes (repaired, verified, not in the eval set, at most 3 per fault)
-done_ filter || { python3 ~/rl/filter_selfplay.py --episodes $O/selfplay/episodes.jsonl --out $O/selfplay_sft; mark filter; }
+done_ filter || skip || { python3 ~/rl/filter_selfplay.py --episodes $O/selfplay/episodes.jsonl --out $O/selfplay_sft \
+  || { log "too few good episodes for self-play SFT: skipping to RLVR"; touch $O/skip_selfplay; }; mark filter; }
 
 # 5. SFT on them, starting from the best adapter (same script and recipe, 1 epoch, same validation set)
-done_ sft2 || {
+done_ sft2 || skip || {
   stop_vllm
   cd ~/train && TRAIN=$O/selfplay_sft/train.jsonl OUT=$O/sft2 INIT_ADAPTER=$BEST EPOCHS=1 \
     PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True HF_HUB_OFFLINE=1 env/bin/python train_qwen4.py
   mark sft2; }
 
 # 6. evaluate the expert-iteration adapter on the same eval set as the SFT checkpoints
-done_ eval_sft2 || {
+done_ eval_sft2 || skip || {
   LAST=$(ls -d $O/sft2/adapters/ckpt-* | sort | tail -1)
   mkdir -p $O/serve_sft2 && ln -sfn $LAST $O/serve_sft2/ckpt-selfplay
   serve $O/serve_sft2
@@ -65,7 +87,8 @@ done_ eval_sft2 || {
 
 # 7. RLVR (GRPO) from whichever is better on the eval set: the self-play adapter or the best SFT adapter
 done_ rl || {
-  START=$([ "$(python3 ~/ckpt_eval/score.py --best "$(cat $O/best_sft.txt)" ckpt-selfplay)" = ckpt-selfplay ] && echo selfplay || echo sft)
+  START=sft
+  if ! skip && [ "$(python3 ~/ckpt_eval/score.py --best "$(cat $O/best_sft.txt)" ckpt-selfplay)" = ckpt-selfplay ]; then START=selfplay; fi
   INIT=$([ "$START" = selfplay ] && readlink -f $O/serve_sft2/ckpt-selfplay || echo $BEST)
   log "RLVR starts from the $START adapter: $INIT"
   stop_vllm     # RL has its own server: LoRA hot-loading, sleep/wake between rollouts and updates, on :8100
