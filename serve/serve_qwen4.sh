@@ -13,7 +13,8 @@ EXTRA=(); [ "$OFFLOAD_GB" -gt 0 ] && EXTRA=(--kv-offloading-backend native --kv-
 LORA_DIR=${LORA_DIR:-}               # e.g. ~/train/out/adapters: also serve every ckpt-* adapter there, under its folder name
 if [ -n "$LORA_DIR" ]; then
   NO_SPEC=1                          # LoRA together with MTP speculation is untested on this vLLM nightly: serve without MTP
-  EXTRA+=(--enable-lora --max-lora-rank 16 --max-loras 4 --lora-modules)
+  # LoRA only on the attention layers the adapters train: wrapping the FP8 MoE experts crashes the fused MoE LoRA kernel
+  EXTRA+=(--enable-lora --max-lora-rank 16 --max-loras 4 --lora-target-modules qkv_proj o_proj in_proj_qkvz out_proj --lora-modules)
   for d in "$LORA_DIR"/ckpt-*; do EXTRA+=("$(basename "$d")=$d"); done
 fi
 MAX_LEN=${MAX_LEN:-300000}
