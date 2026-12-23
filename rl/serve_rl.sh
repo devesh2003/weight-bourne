@@ -28,7 +28,7 @@ exec ~/vllm_env/bin/vllm serve ~/models/Qwen4-35B-A3B-FP8 \
   --tool-call-parser qwen4 \
   --reasoning-parser qwen4 \
   --generation-config auto \
-  --enable-lora --max-lora-rank 16 --max-loras 2 \
+  --enable-lora --max-lora-rank 16 --max-loras 2 --lora-target-modules qkv_proj o_proj in_proj_qkvz out_proj \
   --enable-sleep-mode \
   --disable-log-requests \
   "${EXTRA[@]}"
