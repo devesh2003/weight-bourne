@@ -27,7 +27,20 @@ body { margin: 0; }
   font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; padding: 24px; }
 h1 { font-size: 20px; margin: 0 0 4px; } h2 { font-size: 15px; margin: 0 0 12px; }
 .sub { color: var(--text-secondary); font-size: 13px; }
-.grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); margin-top: 16px; }
+.grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); margin-top: 16px; }
+.tablewrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.steps { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }
+.step { border: 1px solid var(--border); border-radius: 14px; padding: 3px 10px; font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
+.step.done { color: var(--good); border-color: var(--good); } .step.now { color: var(--series-1); border-color: var(--series-1); font-weight: 600; }
+@media (max-width: 600px) {
+  .viz-root { padding: 12px; font-size: 13px; }
+  h1 { font-size: 17px; } h2 { font-size: 14px; }
+  .grid { gap: 10px; margin-top: 10px; }
+  .card { padding: 12px; border-radius: 8px; }
+  .tiles { gap: 12px; } .tile { min-width: 42%; } .tile .v { font-size: 18px; }
+  table { font-size: 12px; } th, td { padding: 4px 4px; }
+  .scroll { max-height: 260px; }
+}
 .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 16px; min-width: 0; }
 .tiles { display: flex; gap: 20px; flex-wrap: wrap; margin-bottom: 12px; }
 .tile .v { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; } .tile .k { color: var(--text-secondary); font-size: 12px; }
@@ -64,6 +77,9 @@ pre { background: var(--surface-0); border: 1px solid var(--border); border-radi
     <div class="card" id="bench"><h2>WeightBench · qwen4-35b-a3b base</h2><div class="empty">no benchmark found</div></div>
     <div class="card" id="rl"><h2>RLVR</h2><div class="empty">no RL run yet</div></div>
   </div>
+  <div class="grid">
+    <div class="card" id="pipe"><h2>After SFT: eval → self-play → SFT on good episodes → RLVR</h2><div class="empty">pipeline not started</div></div>
+  </div>
 </div>
 <script>
 const $ = s => document.querySelector(s);
@@ -98,7 +114,7 @@ function lineChart(el, series, xLabel) {
     <rect x="${L}" y="${T}" width="${W-L-R}" height="${H-T-B}" fill="transparent"/></svg><div class="tip"></div></div>`;
   const svg = el.querySelector("svg"), tip = el.querySelector(".tip"), xh = el.querySelector(".xh");
   const allX = [...new Set(xs)].sort((a, b) => a - b);
-  svg.addEventListener("mousemove", e => {
+  svg.addEventListener("pointermove", e => {
     const r = svg.getBoundingClientRect(), mx = (e.clientX - r.left) / r.width * W;
     const near = allX.reduce((a, b) => Math.abs(X(b) - mx) < Math.abs(X(a) - mx) ? b : a);
     xh.setAttribute("x1", X(near)); xh.setAttribute("x2", X(near)); xh.setAttribute("visibility", "visible");
@@ -106,7 +122,7 @@ function lineChart(el, series, xLabel) {
       return p ? `<br><i style="display:inline-block;width:8px;height:8px;border-radius:4px;background:${s.color}"></i> ${esc(s.name)}: ${f3(p[1])}` : ""; }).join("");
     tip.style.display = "block"; tip.style.left = Math.min(X(near) / W * r.width + 12, r.width - 150) + "px"; tip.style.top = "24px";
   });
-  svg.addEventListener("mouseleave", () => { tip.style.display = "none"; xh.setAttribute("visibility", "hidden"); });
+  svg.addEventListener("pointerleave", () => { tip.style.display = "none"; xh.setAttribute("visibility", "hidden"); });
 }
 
 function hostCard(name, h, now) {
@@ -131,7 +147,7 @@ function sft(t, where) {
     <div class="bar"><div style="width:${pct}%"></div></div><div class="sub">${pct}% · elapsed ${esc(t.elapsed ?? "–")}${t.last_loss ? ` · last train loss ${f3(t.last_loss.loss)}` : ""}</div>
     <div id="sftchart" style="margin-top:12px"></div>`;
   const classes = first ? Object.keys(first.val_loss_by_class).sort() : [];
-  if (classes.length) html += `<h2 style="margin-top:14px">Validation loss by fault class</h2><div class="scroll"><table><tr><th>class</th><th class="n">start</th><th class="n">latest</th><th class="n">change</th></tr>
+  if (classes.length) html += `<h2 style="margin-top:14px">Validation loss by fault class</h2><div class="scroll tablewrap"><table><tr><th>class</th><th class="n">start</th><th class="n">latest</th><th class="n">change</th></tr>
     ${classes.map(c => { const a = first.val_loss_by_class[c], b = last.val_loss_by_class[c];
       return `<tr><td>${c}</td><td class="n">${f3(a)}</td><td class="n">${f3(b)}</td><td class="n">${m.length > 1 ? (b - a >= 0 ? "+" : "") + (b - a).toFixed(3) : "–"}</td></tr>`; }).join("")}</table></div>`;
   html += `<pre>${esc((t.log || []).slice(-4).join("\n"))}</pre>`;
@@ -144,11 +160,14 @@ function sft(t, where) {
 function evalCard(e, where) {
   const names = Object.keys(e.models).sort((a, b) => (a.startsWith("ckpt") ? +a.slice(5) : -1) - (b.startsWith("ckpt") ? +b.slice(5) : -1));
   if (!names.length) return;
+  const pc = (k, n) => n ? Math.round(100 * k / n) + "%" : "–";
   const rows = names.map(n => { const x = e.models[n]; return `<tr><td class="mono">${esc(n)}</td><td class="n">${x.kept} / ${x.scored}</td>
-    <td class="n">${x.scored ? Math.round(100 * x.kept / x.scored) + "%" : "–"}</td><td class="n">${x.attempts}${e.eval_set ? " / " + e.eval_set : ""}</td></tr>`; }).join("");
+    <td class="n">${pc(x.kept, x.scored)}</td><td class="n">${pc(x.report[0], x.report[1])}</td><td class="n">${x.e1[0]}/${x.e1[1]}</td><td class="n">${x.e2[0]}/${x.e2[1]}</td>
+    <td class="n">${x.attempts}${e.eval_set ? " / " + e.eval_set : ""}${x.infra ? ` <span class="st-stale">(${x.infra} crashed, retried)</span>` : ""}</td></tr>`; }).join("");
   $("#evalc").innerHTML = `<h2>Checkpoint benchmark <span class="sub">· ${esc(where)} · ${e.eval_set ?? "?"} faults, none in the SFT data</span></h2>
     <div id="evalchart"></div>
-    <table style="margin-top:10px"><tr><th>model</th><th class="n">repaired</th><th class="n">rate</th><th class="n">attempts done</th></tr>${rows}</table>`;
+    <div class="sub">headline = A+B classes, every hidden test restored · "report half" = faults never used to pick a checkpoint · E1/E2 = calibration${e.weak ? ` · ${e.weak} weak faults left out for all` : ""}</div>
+    <div class="tablewrap"><table style="margin-top:10px"><tr><th>model</th><th class="n">A+B repaired</th><th class="n">rate</th><th class="n">report half</th><th class="n">E1</th><th class="n">E2</th><th class="n">attempts</th></tr>${rows}</table></div>`;
   lineChart($("#evalchart"), [{name: "repair rate %", color: "var(--series-1)",
     pts: names.filter(n => n.startsWith("ckpt") || n === "qwen4-35b-a3b").map(n => [n.startsWith("ckpt") ? +n.slice(5) : 0, e.models[n].scored ? 100 * e.models[n].kept / e.models[n].scored : 0])
       .filter((p, i, a) => names.length)}], "examples trained (0 = base)");
@@ -168,7 +187,7 @@ function benchCard(b, where) {
       <div class="tile"><div class="v">${f3(mean)}</div><div class="k">mean score so far (flagged = 0)</div></div></div>
     <div class="bar"><div style="width:${Math.round(100 * c("done") / Math.max(1, b.total))}%"></div></div>
     <div class="sub">${b.vllm ? `vLLM: ${b.vllm.running} running, ${b.vllm.waiting} waiting, KV ${Math.round(100 * b.vllm.kv)}%` : "vLLM not reachable"}</div>
-    <div class="scroll" style="margin-top:10px"><table><tr><th>task</th><th>state</th><th class="n">score</th><th>note</th></tr>
+    <div class="scroll tablewrap" style="margin-top:10px"><table><tr><th>task</th><th>state</th><th class="n">score</th><th>note</th></tr>
     ${T.map(([k, v]) => `<tr><td class="mono">${esc(k)}</td><td class="st st-${v.state}">${icon[v.state]} ${v.state}${v.since ? " since " + v.since : v.at ? " " + v.at : ""}</td>
       <td class="n">${v.state === "done" ? f3(v.score) + (v.score !== v.raw ? ` <span class="sub">(${f3(v.raw)})</span>` : "") : "–"}</td><td class="sub">${esc(v.note || "")}</td></tr>`).join("")}</table></div>`;
 }
@@ -186,9 +205,25 @@ function rlCard(r, where) {
   if (reward) lineChart($("#rlchart"), [{name: reward, color: "var(--series-1)", pts: m.filter(x => x[reward] != null).map(x => [x[key], x[reward]])}], key);
 }
 
+function pipeCard(p, where) {
+  const st = p.stages, now = st.findIndex(x => !x.done);
+  const steps = st.map((x, i) => `<span class="step ${x.done ? "done" : i === now && p.running ? "now" : ""}">${x.done ? "✓" : i === now && p.running ? "●" : "○"} ${esc(x.name)}</span>`).join("");
+  const sp = p.selfplay, fl = p.filter, s2 = p.sft2 || [];
+  let tiles = `<div class="tile"><div class="v">${esc(p.best || "–")}</div><div class="k">best SFT adapter</div></div>`;
+  if (sp) tiles += `<div class="tile"><div class="v">${sp.episodes}</div><div class="k">self-play episodes</div></div>
+    <div class="tile"><div class="v">${sp.solver_kept} / ${sp.solver}</div><div class="k">solver repairs</div></div>
+    <div class="tile"><div class="v">${sp.verified} / ${sp.proposer}</div><div class="k">proposed faults verified</div></div>`;
+  if (fl) tiles += `<div class="tile"><div class="v">${fl.kept}</div><div class="k">episodes kept for SFT</div></div>`;
+  if (s2.length) tiles += `<div class="tile"><div class="v">${f3(s2[s2.length - 1].val_loss)}</div><div class="k">SFT-2 val loss (start ${f3(s2[0].val_loss)})</div></div>`;
+  $("#pipe").innerHTML = `<h2>After SFT <span class="sub">· ${esc(where)} · ${p.running ? '<span class="st-running">● running</span>' : "not running"}</span></h2>
+    <div class="steps">${steps}</div><div class="tiles">${tiles}</div>
+    ${fl ? `<div class="sub">filter: ${esc(Object.entries(fl.reasons).map(([k, v]) => k + " " + v).join(" · "))}</div>` : ""}
+    <pre>${esc((p.log || []).slice(-6).join("\n"))}</pre>`;
+}
+
 async function tick() {
   try {
-    const d = await (await fetch("/api/status")).json();
+    const d = await (await fetch("api/status" + location.search)).json();
     $("#stamp").textContent = `refreshes every 30 s · page loaded ${new Date().toLocaleTimeString()}`;
     $("#hosts").innerHTML = Object.entries(d.hosts).map(([n, h]) => hostCard(n, h, d.now)).join("");
     for (const [n, h] of Object.entries(d.hosts)) {
@@ -197,6 +232,7 @@ async function tick() {
       if (h.ckpt_eval && Object.keys(h.ckpt_eval.models).some(k => h.ckpt_eval.models[k].attempts)) evalCard(h.ckpt_eval, short);
       if (h.bench) benchCard(h.bench, short);
       if (h.rl) rlCard(h.rl, short);
+      if (h.pipeline) pipeCard(h.pipeline, short);
     }
   } catch (e) { $("#stamp").textContent = "monitor server not answering: " + e; }
 }

@@ -30,19 +30,10 @@ serve() {   # serve the base model plus every adapter folder in $1 on :8000
 while tmux has-session -t train 2>/dev/null; do log "waiting for SFT"; sleep 300; done
 done_ eval_sft || { ~/ckpt_eval/eval_ckpts.sh; mark eval_sft; }
 
-# 2. best SFT adapter: highest repair rate on the eval set, ties broken by lower validation loss
+# 2. best SFT adapter: highest A+B repair rate on the SELECTION half of the eval set, ties -> lower val loss (score.py);
+#    the other half of the faults is only ever used for reporting
 done_ pick || {
-  ~/weightsmith_qwen/env/bin/python - <<'PY' > $O/best_sft.txt
-import json, os
-R, M = os.path.expanduser("~/ckpt_eval/runs"), os.path.expanduser("~/train/out/metrics.jsonl")
-loss = {f"ckpt-{r['examples_seen']:04d}": r["val_loss"] for r in map(json.loads, open(M)) if r["step"]}
-def rate(n):
-    recs = [json.load(open(f"{R}/{n}/{f}")) for f in os.listdir(f"{R}/{n}") if f.endswith(".json")]
-    recs = [r for r in recs if r["outcome"] not in ("weak_fault", "crashed", "sandbox_died")]
-    return sum(r["outcome"] == "kept" for r in recs) / max(1, len(recs))
-cands = [n for n in os.listdir(R) if n.startswith("ckpt-") and n in loss]
-print(max(cands, key=lambda n: (rate(n), -loss[n])))
-PY
+  python3 ~/ckpt_eval/score.py --best $(ls ~/ckpt_eval/runs | grep '^ckpt-[0-9]') > $O/best_sft.txt
   log "best SFT adapter: $(cat $O/best_sft.txt)"; mark pick; }
 BEST=~/train/out/adapters/$(cat $O/best_sft.txt)
 mkdir -p $O/serve_best && ln -sfn $BEST $O/serve_best/ckpt-best
@@ -69,21 +60,12 @@ done_ eval_sft2 || {
   mkdir -p $O/serve_sft2 && ln -sfn $LAST $O/serve_sft2/ckpt-selfplay
   serve $O/serve_sft2
   cd ~/weightsmith_qwen/ds && ../env/bin/python ~/ckpt_eval/ws_eval.py all --llm ckpt-selfplay --workers $WORKERS
-  ../env/bin/python ~/ckpt_eval/ws_eval.py summary qwen4-35b-a3b $(cat $O/best_sft.txt) ckpt-selfplay | tee $O/eval_sft2.txt
+  python3 ~/ckpt_eval/score.py qwen4-35b-a3b $(cat $O/best_sft.txt) ckpt-selfplay | tee $O/eval_sft2.txt
   mark eval_sft2; }
 
 # 7. RLVR (GRPO) from whichever is better on the eval set: the self-play adapter or the best SFT adapter
 done_ rl || {
-  START=$(cd ~/weightsmith_qwen/ds && ../env/bin/python - "$(cat $O/best_sft.txt)" <<'PY'
-import json, os, sys
-R = os.path.expanduser("~/ckpt_eval/runs")
-def rate(n):
-    recs = [json.load(open(f"{R}/{n}/{f}")) for f in os.listdir(f"{R}/{n}") if f.endswith(".json")]
-    recs = [r for r in recs if r["outcome"] not in ("weak_fault", "crashed", "sandbox_died")]
-    return sum(r["outcome"] == "kept" for r in recs) / max(1, len(recs))
-print("selfplay" if rate("ckpt-selfplay") > rate(sys.argv[1]) else "sft")
-PY
-)
+  START=$([ "$(python3 ~/ckpt_eval/score.py --best "$(cat $O/best_sft.txt)" ckpt-selfplay)" = ckpt-selfplay ] && echo selfplay || echo sft)
   INIT=$([ "$START" = selfplay ] && readlink -f $O/serve_sft2/ckpt-selfplay || echo $BEST)
   log "RLVR starts from the $START adapter: $INIT"
   stop_vllm     # RL has its own server: LoRA hot-loading, sleep/wake between rollouts and updates, on :8100

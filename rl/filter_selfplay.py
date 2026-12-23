@@ -52,13 +52,13 @@ for e in sorted(eps, key=lambda e: hashlib.sha256(e["episode_id"].encode()).hexd
     text = hashlib.sha256(json.dumps(e["messages"], sort_keys=True).encode()).hexdigest()
     if not w and per_fault[key] >= CAP:
         w = f"over {CAP} per fault"
-    if not w and text in seen:
+    if not w and (text in seen or e["episode_id"] in seen):
         w = "duplicate transcript"
     why[w or "kept"] += 1
     if w:
         continue
     per_fault[key] += 1
-    seen.add(text)
+    seen.update((text, e["episode_id"]))
     keep.append(dict(messages=e["messages"], tools=e["tools"], train_on_message_indices=e["train_on_message_indices"],
                      metadata=dict(id=e["episode_id"], fault=e.get("fault_hash"), fault_class=e.get("cls"), target_model=e.get("target_model"),
                                    source="selfplay-" + e["role"], reward=e.get("reward"))))

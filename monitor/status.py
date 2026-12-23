@@ -1,6 +1,6 @@
 """Prints one JSON snapshot of this machine's runs: GPU, SFT training, WeightBench, checkpoint eval, RL.
 Standard library only, read-only: monitor.py pipes it over ssh (`ssh host python3 - < status.py`), nothing is installed."""
-import glob, json, os, re, subprocess, time, urllib.request
+import sys, glob, json, os, re, subprocess, time, urllib.request
 
 H = os.path.expanduser("~")
 MODEL = "qwen4-35b-a3b"
@@ -92,37 +92,53 @@ def bench():
                 vllm=vllm, log=[l[-200:] for l in tail(log, 6)])
 
 
-def ckpt_eval():
+def ckpt_eval():               # scored with ~/ckpt_eval/score.py: A+B repair rate, same faults for every model
     r = f"{H}/ckpt_eval/runs"
     if not os.path.isdir(r):
         return None
-    out = {}
+    sys.path.insert(0, f"{H}/ckpt_eval")
+    try:
+        import score
+    except ImportError:
+        return None
+    w, out = score.weak(), {}
     for name in sorted(os.listdir(r)):
         if name.startswith(("_", "smoke")):
             continue
-        recs = []
-        for f in glob.glob(f"{r}/{name}/*.json"):
-            try:
-                recs.append(json.load(open(f)))
-            except (OSError, ValueError):
-                pass
-        scored = [x for x in recs if x.get("outcome") not in ("weak_fault", "crashed", "sandbox_died")]
-        by = {}
-        for x in scored:
-            by.setdefault(x["cls"], [0, 0])
-            by[x["cls"]][0] += x["outcome"] == "kept"
-            by[x["cls"]][1] += 1
-        out[name] = dict(attempts=len(recs), scored=len(scored), kept=sum(x["outcome"] == "kept" for x in scored), by_class=by)
+        s, h = score.score(name, w), score.score(name, w, "report")
+        out[name] = dict(attempts=len(glob.glob(f"{r}/{name}/*.json")), kept=s["ab_kept"], scored=s["ab_n"],
+                         report=[h["ab_kept"], h["ab_n"]], e1=s["e1"], e2=s["e2"], infra=s["infra"])
     jobs = f"{H}/ckpt_eval/jobs.json"
-    return dict(models=out, eval_set=len(json.load(open(jobs))) if os.path.exists(jobs) else None)
+    return dict(models=out, weak=len(w), eval_set=len(json.load(open(jobs))) if os.path.exists(jobs) else None)
 
 
 def rl():
-    rows = jsonl(f"{H}/rl/out/metrics.jsonl")
-    return dict(metrics=rows[-500:], running="rl" in sh("tmux ls -F '#S'").split("\n")) if rows or os.path.isdir(f"{H}/rl/out") else None
+    rows = jsonl(f"{H}/rl/out/rl/metrics.jsonl") or jsonl(f"{H}/rl/out/metrics.jsonl")
+    return dict(metrics=rows[-500:], running=bool(sh("pgrep -f 'train_rl.py run'"))) if rows else None
+
+
+STAGES = [("eval_sft", "checkpoint eval"), ("pick", "pick best"), ("selfplay", "self-play"), ("filter", "keep good episodes"),
+          ("sft2", "SFT on them"), ("eval_sft2", "eval"), ("rl", "RLVR")]
+
+
+def pipeline():                # rl/pipeline.sh: stage markers, self-play counts, filter stats, SFT-2 metrics
+    o = f"{H}/rl/out"
+    if not os.path.exists(f"{o}/pipeline.log"):
+        return None
+    done = [k for k, _ in STAGES if os.path.exists(f"{o}/{k}.done")]
+    eps = jsonl(f"{o}/selfplay/episodes.jsonl")
+    sp = dict(episodes=len(eps), solver=sum(e.get("role") == "solver" for e in eps),
+              solver_kept=sum(e.get("role") == "solver" and e.get("outcome") == "kept" for e in eps),
+              proposer=sum(e.get("role") == "proposer" for e in eps),
+              verified=sum(e.get("role") == "proposer" and bool(e.get("verified")) for e in eps)) if eps else None
+    rd = lambda f: open(f).read().strip() if os.path.exists(f) else None
+    return dict(stages=[dict(key=k, name=n, done=k in done) for k, n in STAGES],
+                running=bool(sh("tmux ls -F '#S'").count("pipeline")), best=rd(f"{o}/best_sft.txt"), selfplay=sp,
+                filter=json.load(open(f"{o}/selfplay_sft/stats.json")) if os.path.exists(f"{o}/selfplay_sft/stats.json") else None,
+                sft2=jsonl(f"{o}/sft2/metrics.jsonl")[-100:], log=tail(f"{o}/pipeline.log", 8))
 
 
 up = float(open("/proc/uptime").read().split()[0])
 print(json.dumps(dict(time=time.strftime("%H:%M:%S UTC", time.gmtime()), uptime_h=round(up / 3600, 2), gpu=gpu(),
                       sessions=[s for s in sh("tmux ls -F '#S'").split("\n") if s],
-                      training=training(), bench=bench(), ckpt_eval=ckpt_eval(), rl=rl())))
+                      training=training(), bench=bench(), ckpt_eval=ckpt_eval(), rl=rl(), pipeline=pipeline())))
