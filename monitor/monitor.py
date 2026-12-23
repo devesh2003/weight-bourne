@@ -4,8 +4,8 @@ Every 30 s it runs status.py on each server over ssh and keeps the latest snapsh
 import json, os, subprocess, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-HOSTS = json.loads(os.environ.get("WB_HOSTS", "{}")) or {"H100 #1 (benchmark, then RL)": "68.209.73.204",
-                                                         "H100 #2 (SFT, then checkpoint eval)": "209.20.157.217"}
+HOSTS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hosts.json")   # {"label": "ip" or "local"}; not in git
+HOSTS = json.loads(os.environ.get("WB_HOSTS", "{}")) or (json.load(open(HOSTS_FILE)) if os.path.exists(HOSTS_FILE) else {})
 KEY = os.path.expanduser(os.environ.get("WB_KEY", "~/Desktop/Pinewheel/basic-lambda.pem"))
 PORT, EVERY = int(os.environ.get("WB_PORT", 8787)), 30
 BIND = os.environ.get("WB_BIND", "127.0.0.1")      # 0.0.0.0 on a server: then set WB_TOKEN, and open the page as /?t=<token>
