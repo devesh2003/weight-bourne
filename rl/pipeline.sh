@@ -10,11 +10,20 @@ log() { echo "$(date -u +%H:%M) $*"; }
 done_() { [ -f $O/$1.done ]; }
 mark() { touch $O/$1.done; log "stage $1 done"; }
 
-stop_vllm() { tmux kill-session -t qwen4 2>/dev/null || true; while nvidia-smi --query-compute-apps=pid --format=csv,noheader | grep -q .; do sleep 5; done; }
-serve() {   # serve the base model plus every adapter folder in $1, then wait until it answers
+stop_vllm() {   # stop our vLLM and wait (at most 5 min) until the GPU is empty
+  tmux kill-session -t qwen4 2>/dev/null || true; pkill -f '[v]llm serve' 2>/dev/null || true
+  for i in $(seq 60); do [ -z "$(nvidia-smi --query-compute-apps=pid --format=csv,noheader)" ] && return 0; sleep 5; done
+  log "GPU still busy after 5 min:"; nvidia-smi; exit 1
+}
+wait_up() {     # $1 port: wait (at most 30 min) until vLLM answers; stop if it died
+  for i in $(seq 180); do curl -sf 127.0.0.1:$1/v1/models >/dev/null && return 0
+    tmux has-session -t qwen4 2>/dev/null || { log "vLLM died: see the end of its log"; exit 1; }; sleep 10; done
+  log "vLLM not up after 30 min"; exit 1
+}
+serve() {   # serve the base model plus every adapter folder in $1 on :8000
   stop_vllm
   tmux new-session -d -s qwen4 "LORA_DIR=$1 GPU_UTIL=0.70 bash -lc '~/serve_qwen4.sh 2>&1 | tee -a ~/qwen4_serve.log'"
-  until curl -sf 127.0.0.1:8000/v1/models >/dev/null; do sleep 10; tmux has-session -t qwen4 2>/dev/null || { log "vLLM died"; exit 1; }; done
+  wait_up 8000
 }
 
 # 1. SFT must be finished, then its checkpoints evaluated (eval_ckpts.sh screens a fault set the model never trained on)
@@ -77,7 +86,9 @@ PY
 )
   INIT=$([ "$START" = selfplay ] && readlink -f $O/serve_sft2/ckpt-selfplay || echo $BEST)
   log "RLVR starts from the $START adapter: $INIT"
-  stop_vllm
-  cd ~/weightsmith_qwen/ds && ../env/bin/python ~/rl/train_rl.py --init-adapter $INIT ${RL_ARGS:-}
+  stop_vllm     # RL has its own server: LoRA hot-loading, sleep/wake between rollouts and updates, on :8100
+  tmux new-session -d -s qwen4 "GPU=0 PORT=8100 GPU_UTIL=0.70 bash -lc '~/rl/serve_rl.sh 2>&1 | tee -a ~/rl/out/serve_rl.log'"
+  wait_up 8100
+  cd ~/rl && RL_OUT=$O/rl START_ADAPTER=$INIT ~/train/env/bin/python ~/rl/train_rl.py run --init-adapter "$INIT" ${RL_ARGS:-}
   mark rl; }
 log "pipeline finished"

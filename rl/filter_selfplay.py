@@ -17,10 +17,17 @@ a = p.parse_args()
 eval_set = set(open(a.eval_faults).read().split()) if os.path.exists(a.eval_faults) else None
 if eval_set is None:
     raise SystemExit(f"{a.eval_faults} missing: run `ws_eval.py screen` first, or eval faults could leak into training")
-eps = [json.loads(l) for l in open(a.episodes) if l.strip()]
+eps, broken = [], 0
+for l in open(a.episodes):          # a run killed mid-write can leave a cut-off last line: skip it, count it
+    try:
+        eps.append(json.loads(l)) if l.strip() else None
+    except json.JSONDecodeError:
+        broken += 1
 
 
 def good(e):
+    if not e.get("fault_hash"):
+        return "no fault id"            # can't be checked against the eval set
     if e.get("fault_hash") in eval_set:
         return "eval fault"
     if not e.get("verified"):
@@ -60,7 +67,7 @@ os.makedirs(a.out, exist_ok=True)
 with open(f"{a.out}/train.jsonl", "w") as f:
     for k in keep:
         f.write(json.dumps(k, ensure_ascii=False) + "\n")
-stats = dict(episodes=len(eps), reasons=dict(why), kept=len(keep),
+stats = dict(episodes=len(eps), unreadable_lines=broken, reasons=dict(why), kept=len(keep),
              by_role=dict(collections.Counter(k["metadata"]["source"] for k in keep)),
              by_class=dict(collections.Counter(k["metadata"]["fault_class"] for k in keep)))
 json.dump(stats, open(f"{a.out}/stats.json", "w"), indent=1)

@@ -11,7 +11,9 @@ tmux has-session -t train 2>/dev/null && { echo "training still running"; exit 1
 if ! curl -sf 127.0.0.1:8000/v1/models | grep -q ckpt-; then          # (re)start vLLM with the adapters
   tmux kill-session -t qwen4 2>/dev/null || true; sleep 10
   tmux new-session -d -s qwen4 "LORA_DIR=$AD GPU_UTIL=0.70 bash -lc '~/serve_qwen4.sh 2>&1 | tee -a ~/qwen4_serve.log'"
-  until curl -sf 127.0.0.1:8000/v1/models >/dev/null; do sleep 10; done
+  for i in $(seq 180); do curl -sf 127.0.0.1:8000/v1/models >/dev/null && break     # at most 30 min; stop if vLLM died
+    tmux has-session -t qwen4 2>/dev/null || { echo "vLLM died: tail ~/qwen4_serve.log"; exit 1; }; sleep 10; done
+  curl -sf 127.0.0.1:8000/v1/models >/dev/null || { echo "vLLM not up after 30 min"; exit 1; }
 fi
 ORDER=$(python3 - "$AD" "$EVERY" <<'PY'
 import os, sys
