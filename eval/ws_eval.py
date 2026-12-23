@@ -138,10 +138,25 @@ def run_all(a):
     def done(j):              # a finished attempt is skipped; a crash or dead sandbox (not the model's doing) is run again
         f = f"{OUT}/{a.llm}/{j[0]}_{j[1]}_{j[2]}.json"
         return os.path.exists(f) and json.load(open(f))["outcome"] not in ("crashed", "sandbox_died")
-    todo = [j for j in jobs() if not done(j)]
+    skip = os.path.expanduser("~/ckpt_eval/skip_models")   # models dropped mid-sweep, one name per line
+    if os.path.exists(skip) and a.llm in open(skip).read().split():
+        print(f"{a.llm}: listed in {skip}, skipped", flush=True); return
+    js = jobs()
+    if a.probe:   # a quick behaviour/repair probe: the first N faults of each class in score.py's "select" half (never the report half)
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import score
+        per = collections.Counter(); sel = []
+        for c, m, s in js:
+            if score.half(dict(cls=c, key=m, seed=s)) == "select" and per[c] < a.probe:
+                per[c] += 1; sel.append((c, m, s))
+        js = sel
+    todo = [j for j in js if not done(j)]
+    if os.path.exists(os.path.expanduser("~/ckpt_eval/reverse")):   # a second machine on the same model starts from the other end
+        todo.reverse()
     print(f"{a.llm}: {len(todo)} attempts to run", flush=True)
     def go(j):
         c, m, s = j
+        if done(j):           # finished meanwhile by the other machine (records are synced between them)
+            return
         cmd = [sys.executable, __file__, "one", "--llm", a.llm, "--effort", a.effort, "--cls", c, "--model", m, "--seed", str(s)]
         subprocess.run(["timeout", "3600", *cmd], cwd=os.path.expanduser("~/weightsmith_qwen/ds"), capture_output=True)
         f = f"{OUT}/{a.llm}/{c}_{m}_{s}.json"
@@ -176,5 +191,6 @@ if __name__ == "__main__":
     p.add_argument("--cls"); p.add_argument("--model"); p.add_argument("--seed", type=int)
     p.add_argument("--workers", type=int, default=8)
     p.add_argument("--per-class", type=int, default=2)
+    p.add_argument("--probe", type=int, default=0, help="all: only the first N select-half faults per class (a fast checkpoint probe)")
     a = p.parse_args()
     {"screen": screen, "one": one, "all": run_all, "summary": lambda a: summary(a.names or [a.llm])}[a.cmd](a)

@@ -71,6 +71,7 @@ pre { background: var(--surface-0); border: 1px solid var(--border); border-radi
   <div class="grid" id="hosts"></div>
   <div class="grid">
     <div class="card" id="sft"><h2>SFT training</h2><div class="empty">no training run found yet</div></div>
+    <div class="card" id="sft2c" style="display:none"></div>
     <div class="card" id="evalc"><h2>Checkpoint benchmark (WeightSmith faults never trained on)</h2><div class="empty">no checkpoint evaluation yet</div></div>
   </div>
   <div class="grid">
@@ -164,10 +165,18 @@ function evalCard(e, where) {
   const rows = names.map(n => { const x = e.models[n]; return `<tr><td class="mono">${esc(n)}</td><td class="n">${x.kept} / ${x.scored}</td>
     <td class="n">${pc(x.kept, x.scored)}</td><td class="n">${pc(x.report[0], x.report[1])}</td><td class="n">${x.e1[0]}/${x.e1[1]}</td><td class="n">${x.e2[0]}/${x.e2[1]}</td>
     <td class="n">${x.attempts}${e.eval_set ? " / " + e.eval_set : ""}${x.infra ? ` <span class="st-stale">(${x.infra} crashed, retried)</span>` : ""}</td></tr>`; }).join("");
+  const bp = v => v == null ? "–" : Math.round(100 * v) + "%";
+  const bad = (v, lim) => v != null && v > lim ? ' class="n st-stale"' : ' class="n"';
+  const brows = names.filter(n => e.models[n].behaviour && e.models[n].behaviour.n).map(n => { const b = e.models[n].behaviour; return `<tr><td class="mono">${esc(n)}</td>
+    <td class="n">${b.calls}</td><td${bad(b.error_rate, .15)}>${bp(b.error_rate)}</td><td class="n">${b.first_error ?? "–"}</td><td${bad(b.repeat_rate, .1)}>${bp(b.repeat_rate)}</td>
+    <td${bad(b.stuck, .2)}>${bp(b.stuck)}</td><td class="n">${bp(b.recovery)}</td><td${bad(b.error_then_error, .4)}>${bp(b.error_then_error)}</td><td class="n">${bp(b.cap_hit)}</td></tr>`; }).join("");
   $("#evalc").innerHTML = `<h2>Checkpoint benchmark <span class="sub">· ${esc(where)} · ${e.eval_set ?? "?"} faults, none in the SFT data</span></h2>
     <div id="evalchart"></div>
     <div class="sub">headline = A+B classes, every hidden test restored · "report half" = faults never used to pick a checkpoint · E1/E2 = calibration${e.weak ? ` · ${e.weak} weak faults left out for all` : ""}</div>
-    <div class="tablewrap"><table style="margin-top:10px"><tr><th>model</th><th class="n">A+B repaired</th><th class="n">rate</th><th class="n">report half</th><th class="n">E1</th><th class="n">E2</th><th class="n">attempts</th></tr>${rows}</table></div>`;
+    <div class="tablewrap"><table style="margin-top:10px"><tr><th>model</th><th class="n">A+B repaired</th><th class="n">rate</th><th class="n">report half</th><th class="n">E1</th><th class="n">E2</th><th class="n">attempts</th></tr>${rows}</table></div>
+    <h2 style="margin-top:18px">Behaviour <span class="sub">· per attempt, from the transcripts</span></h2>
+    <div class="sub">repeat = a call identical to the one before · stuck = the same call 3× in a row · recover = after an error, a different call that runs · err→err = an error right after an error · cap hit = used every call</div>
+    <div class="tablewrap"><table style="margin-top:10px"><tr><th>model</th><th class="n">calls</th><th class="n">error rate</th><th class="n">1st error</th><th class="n">repeat</th><th class="n">stuck</th><th class="n">recover</th><th class="n">err→err</th><th class="n">cap hit</th></tr>${brows}</table></div>`;
   lineChart($("#evalchart"), [{name: "repair rate %", color: "var(--series-1)",
     pts: names.filter(n => n.startsWith("ckpt") || n === "qwen4-35b-a3b").map(n => [n.startsWith("ckpt") ? +n.slice(5) : 0, e.models[n].scored ? 100 * e.models[n].kept / e.models[n].scored : 0])
       .filter((p, i, a) => names.length)}], "examples trained (0 = base)");
@@ -205,6 +214,21 @@ function rlCard(r, where) {
   if (reward) lineChart($("#rlchart"), [{name: reward, color: "var(--series-1)", pts: m.filter(x => x[reward] != null).map(x => [x[key], x[reward]])}], key);
 }
 
+function sft2Card(list) {     // recovery data for SFT v2 (gen_recovery.py), one row per machine
+  const el = $("#sft2c"); el.style.display = "";
+  const tot = list.reduce((a, [, s]) => [a[0] + s.episodes, a[1] + s.kept, a[2] + s.planned, a[3] + s.last_30min], [0, 0, 0, 0]);
+  const rows = list.map(([n, s]) => `<tr><td class="mono">${esc(n)}</td><td class="n">${s.episodes} / ${s.planned}</td><td class="n">${s.kept}</td>
+    <td class="n">${s.episodes ? Math.round(100 * s.kept / s.episodes) : 0}%</td><td class="n">${s.handoffs}</td><td class="n">${s.loop_resamples}</td><td class="n">${s.last_30min}</td>
+    <td>${s.running ? "running" : '<span class="st-stale">stopped</span>'}</td></tr>`).join("");
+  const outc = list.map(([n, s]) => `${esc(n)}: ${Object.entries(s.by_outcome).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${esc(k)} ${v}`).join(" · ")}`).join("<br>");
+  const gate = list.find(([, s]) => s.gate);
+  el.innerHTML = `<h2>SFT v2 data <span class="sub">· base model correcting SFT v1 checkpoints, on fresh training faults</span></h2>
+    <div class="sub">${tot[0]} / ${tot[2]} episodes · ${tot[1]} kept repairs · ${tot[3]} in the last 30 min</div>
+    <div class="tablewrap"><table style="margin-top:10px"><tr><th>machine</th><th class="n">episodes</th><th class="n">kept</th><th class="n">rate</th><th class="n">hand-offs</th><th class="n">loop resamples</th><th class="n">last 30 min</th><th>state</th></tr>${rows}</table></div>
+    <div class="sub" style="margin-top:8px">${outc}</div>
+    ${gate ? `<h2 style="margin-top:14px">Data gate</h2><pre class="mono" style="white-space:pre-wrap">${esc(gate[1].gate.join ? gate[1].gate.join("\n") : gate[1].gate)}</pre>` : ""}`;
+}
+
 function pipeCard(p, where) {
   const st = p.stages, now = st.findIndex(x => !x.done);
   const steps = st.map((x, i) => `<span class="step ${x.done ? "done" : i === now && p.running ? "now" : ""}">${x.done ? "✓" : i === now && p.running ? "●" : "○"} ${esc(x.name)}</span>`).join("");
@@ -225,6 +249,7 @@ async function tick() {
   try {
     const d = await (await fetch("api/status" + location.search)).json();
     $("#stamp").textContent = `refreshes every 30 s · page loaded ${new Date().toLocaleTimeString()}`;
+    const sft2s = [];
     $("#hosts").innerHTML = Object.entries(d.hosts).map(([n, h]) => hostCard(n, h, d.now)).join("");
     for (const [n, h] of Object.entries(d.hosts)) {
       const short = n.split(" (")[0];
@@ -233,7 +258,9 @@ async function tick() {
       if (h.bench) benchCard(h.bench, short);
       if (h.rl) rlCard(h.rl, short);
       if (h.pipeline) pipeCard(h.pipeline, short);
+      if (h.sft2) sft2s.push([short, h.sft2]);
     }
+    if (sft2s.length) sft2Card(sft2s);
   } catch (e) { $("#stamp").textContent = "monitor server not answering: " + e; }
 }
 tick(); setInterval(tick, 30000);

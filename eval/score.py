@@ -1,11 +1,13 @@
 """WeightSmith eval scores, one rule everywhere (ws_eval.py summary, progress.py, pipeline.sh). Standard library only.
     python3 ~/ckpt_eval/score.py [names...]           table (default: every model in ~/ckpt_eval/runs)
-    python3 ~/ckpt_eval/score.py --best names...      the best name: highest repair rate, then lower validation loss
+    python3 ~/ckpt_eval/score.py --best names...      the best name among models with a complete sweep: highest repair rate, then lower validation loss
 Headline = repair rate on the A and B classes (every hidden test restored). E1 (healthy model: the right answer is to change
 nothing, so doing nothing also scores) and E2 (honest limit) are reported apart, as calibration.
 Left out of every score: crashes and dead sandboxes (not the model's doing), and any fault that ANY model's run found too weak,
 so every model is scored on the same faults (WeightSmith only notices a weak fault after a repair passes the tests)."""
 import collections, hashlib, json, os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import behavior
 R = os.path.expanduser("~/ckpt_eval/runs")
 M = os.path.expanduser("~/train/out/metrics.jsonl")
 INFRA = ("crashed", "sandbox_died")
@@ -36,6 +38,16 @@ def score(name, w=None, part=None):
                 infra=sum(r["outcome"] in INFRA for r in rs), outcomes=dict(collections.Counter(r["outcome"] for r in ok)))
 
 
+def behaviour(name):
+    """loops, error streaks, recovery: from every attempt's transcript (crashes left out). See behavior.py"""
+    ms = [behavior.metrics(r.get("log") or []) for r in recs(name) if r["outcome"] not in INFRA and r.get("log")]
+    return behavior.summary(ms)
+
+
+BEH = [("calls", "calls"), ("error_rate", "err"), ("first_error", "1st err"), ("repeat_rate", "repeat"), ("stuck", "stuck"),
+       ("recovery", "recover"), ("error_then_error", "err>err"), ("cap_hit", "cap hit")]
+
+
 def val_loss():
     out = {}
     for line in open(M) if os.path.exists(M) else []:
@@ -49,10 +61,20 @@ if __name__ == "__main__":
     w = weak()
     if a and a[0] == "--best":
         loss = val_loss()
-        print(max(a[1:], key=lambda n: (score(n, w, "select")["rate"], -loss.get(n, 9.0))))
+        sel = {n: score(n, w, "select") for n in a[1:]}
+        top = max(s["ab_n"] for s in sel.values())
+        full = [n for n in sel if sel[n]["ab_n"] >= 0.9 * top]   # a model whose sweep was stopped early is not compared
+        print(max(full, key=lambda n: (sel[n]["rate"], -loss.get(n, 9.0))))
     else:
         names = a or (sorted(n for n in os.listdir(R) if not n.startswith(("smoke", "_"))) if os.path.isdir(R) else [])
         print(f"{'model':16} {'A+B repaired':>14} {'report half':>12} {'E1 kept':>8} {'E2 kept':>8} {'crashed':>8}   (faults found weak by any run, left out: {len(w)})")
         for n in names:
             s, h = score(n, w), score(n, w, "report")
             print(f"{n:16} {s['ab_kept']:>4}/{s['ab_n']:<3} {100 * s['rate']:4.0f}% {100 * h['rate']:11.0f}% {'%d/%d' % s['e1']:>8} {'%d/%d' % s['e2']:>8} {s['infra']:>8}   {s['outcomes']}")
+        print(f"\nbehaviour (per attempt; repeat = a call identical to the one before; stuck = the same call {behavior.STUCK}x in a row; "
+              f"recover = an error followed by a different call that runs)")
+        print(f"{'model':16} " + " ".join(f"{h:>8}" for _, h in BEH))
+        for n in names:
+            b = behaviour(n)
+            cell = lambda k: "-" if b.get(k) is None else (f"{b[k]:.1f}" if k in ("calls", "first_error") else f"{100 * b[k]:.0f}%")
+            print(f"{n:16} " + " ".join(f"{cell(k):>8}" for k, _ in BEH))

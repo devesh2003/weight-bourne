@@ -3,7 +3,10 @@
 Good = a solver that repaired a verified fault (outcome "kept"), or a proposer whose verified fault the solvers
 solved sometimes but not always (0 < group success < 1). Faults in the evaluation set are dropped, at most CAP
 examples per fault are kept (as in the WeightSmith dataset), and every example is checked before it is written."""
-import argparse, collections, hashlib, json, os
+import argparse, collections, hashlib, json, os, sys
+for d in ("~/ckpt_eval", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "eval")):
+    sys.path.insert(0, os.path.expanduser(d))
+import behavior   # loops and error turns (eval/behavior.py, deployed to ~/ckpt_eval)
 
 CAP = 3                     # examples per fault
 E = os.path.expanduser
@@ -36,6 +39,8 @@ def good(e):
         return "solver did not repair"
     if e["role"] == "proposer" and not (0 < (e.get("group_success_rate") or 0) < 1):
         return "proposer fault too easy or too hard"
+    if behavior.metrics(e["messages"])["stuck"]:   # a repair that got there through a loop still teaches the loop (OEC, ReTerm)
+        return f"loops (the same call {behavior.STUCK}x in a row)"
     return None
 
 
@@ -59,7 +64,7 @@ for e in sorted(eps, key=lambda e: hashlib.sha256(e["episode_id"].encode()).hexd
         continue
     per_fault[key] += 1
     seen.update((text, e["episode_id"]))
-    keep.append(dict(messages=e["messages"], tools=e["tools"], train_on_message_indices=e["train_on_message_indices"],
+    keep.append(dict(messages=e["messages"], tools=e["tools"], train_on_message_indices=behavior.trainable(e["messages"], e["train_on_message_indices"]),
                      metadata=dict(id=e["episode_id"], fault=e.get("fault_hash"), fault_class=e.get("cls"), target_model=e.get("target_model"),
                                    source="selfplay-" + e["role"], reward=e.get("reward"))))
 

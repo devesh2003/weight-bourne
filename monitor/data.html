@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WeightSmith SFT v1 · data explorer</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --surface-0: #f6f6f4; --surface-1: #ffffff; --border: #e4e4e0;
+  --text-primary: #191919; --text-secondary: #666666; --grid: #ececea;
+  --series-1: #257de0; --series-2: #f47230;
+  --good: #008a17; --warning: #b26b00; --critical: #d03b3b;
+  --code: #f1f1ee; --err: #fdecec; --skip: #f3f3f1;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --surface-0: #111111; --surface-1: #191919; --border: #2c2c2c;
+    --text-primary: #efefef; --text-secondary: #9c9c9c; --grid: #262626;
+    --series-1: #338ced; --series-2: #e76624;
+    --good: #0aac23; --warning: #d28e05; --critical: #eb6263;
+    --code: #222220; --err: #3a1f1f; --skip: #1d1d1c;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+.viz-root { background: var(--surface-0); color: var(--text-primary); min-height: 100vh;
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; padding: 24px; }
+h1 { font-size: 21px; margin: 0 0 4px; } h2 { font-size: 16px; margin: 0 0 10px; } h3 { font-size: 14px; margin: 14px 0 6px; }
+.sub { color: var(--text-secondary); font-size: 13px; }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; margin: 14px 0; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.tiles { display: flex; flex-wrap: wrap; gap: 18px; margin: 4px 0 6px; }
+.tile .v { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; } .tile .k { color: var(--text-secondary); font-size: 12px; }
+ol.flow { margin: 6px 0 0; padding-left: 20px; } ol.flow li { margin: 5px 0; }
+code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+.hbar { display: grid; grid-template-columns: 150px 1fr 44px; gap: 8px; align-items: center; margin: 3px 0; font-size: 12.5px; }
+.hbar .b { height: 12px; background: var(--grid); border-radius: 4px; position: relative; }
+.hbar .b > div { height: 100%; background: var(--series-1); border-radius: 4px; }
+.hbar .n { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+select, input[type=search] { font: inherit; font-size: 13px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-0); color: var(--text-primary); }
+input[type=search] { min-width: 220px; flex: 1; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+th { text-align: left; color: var(--text-secondary); font-weight: 500; border-bottom: 1px solid var(--border); padding: 5px 6px; position: sticky; top: 0; background: var(--surface-1); }
+td { border-bottom: 1px solid var(--grid); padding: 5px 6px; vertical-align: top; }
+td.n, th.n { text-align: right; }
+tr.row { cursor: pointer; } tr.row:hover td { background: var(--surface-0); } tr.sel td { background: var(--surface-0); box-shadow: inset 3px 0 0 var(--series-1); }
+.tablewrap { max-height: 420px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+.pill { display: inline-block; border: 1px solid var(--border); border-radius: 10px; padding: 0 7px; font-size: 11.5px; color: var(--text-secondary); margin-right: 4px; white-space: nowrap; }
+.pill.w { color: var(--warning); border-color: var(--warning); } .pill.e { color: var(--critical); border-color: var(--critical); } .pill.g { color: var(--good); border-color: var(--good); }
+.msg { border: 1px solid var(--border); border-radius: 10px; margin: 10px 0; overflow: hidden; }
+.msg .hd { display: flex; gap: 8px; align-items: center; padding: 6px 10px; font-size: 12px; color: var(--text-secondary); border-bottom: 1px solid var(--border); background: var(--surface-0); flex-wrap: wrap; }
+.msg .hd b { color: var(--text-primary); font-weight: 600; }
+.msg .bd { padding: 8px 12px; white-space: pre-wrap; word-break: break-word; }
+.msg.notrain .bd { background: var(--skip); }
+pre.code { margin: 6px 0 0; padding: 8px 10px; background: var(--code); border-radius: 8px; overflow-x: auto; white-space: pre; font-size: 12px; line-height: 1.4; }
+pre.out { margin: 0; white-space: pre-wrap; word-break: break-word; font-size: 12px; line-height: 1.4; max-height: 260px; overflow: auto; }
+.msg.err .bd { background: var(--err); }
+details summary { cursor: pointer; color: var(--text-secondary); font-size: 12.5px; }
+.callout { border-left: 3px solid var(--warning); padding: 6px 12px; background: var(--surface-0); border-radius: 0 8px 8px 0; margin: 8px 0; }
+a { color: var(--series-1); }
+@media (max-width: 760px) {
+  .viz-root { padding: 10px; font-size: 13px; } .grid2 { grid-template-columns: 1fr; }
+  .hbar { grid-template-columns: 110px 1fr 36px; } .card { padding: 12px; }
+  .hide-m { display: none; } input[type=search] { min-width: 140px; }
+}
+</style>
+</head>
+<body>
+<div class="viz-root">
+  <h1>WeightSmith SFT v1 · data explorer</h1>
+  <div class="sub">The 902 transcripts (853 train, 49 validation) the first fine-tune of Qwen4-35B-A3B learned from · <a id="mon" href="/">back to the live monitor</a></div>
+
+  <div class="card">
+    <h2>How these transcripts were made</h2>
+    <p><b>No language model wrote these trajectories.</b> Every transcript was produced by a hand-written Python program, one per fault class: its <code>solve()</code> function. That program drives a real Python sandbox holding a real broken model. It chooses what to say and what code to run, reads the real printed output, and decides the next step from it. The "agent" in each transcript is a script that imitates a careful engineer.</p>
+    <ol class="flow">
+      <li><b>Pick a fault.</b> A seed (production seeds 100–99,999) draws a fault spec from one of 13 classes, for example "Flipped signs" or "Wrong config value".</li>
+      <li><b>Break a real model.</b> <code>plant()</code> edits one of five small open models in place: weights, buffers, config, generation settings or chat template. The five are Qwen2.5-0.5B-Instruct, Qwen2.5-1.5B-Instruct, Qwen3-0.6B, SmolLM2-360M-Instruct and SmolLM2-1.7B-Instruct, all served greedily.</li>
+      <li><b>Write the user's ticket.</b> <code>case()</code> writes the first user message from evidence a real user would have: old replies, old correct answers, or an old loss number, taken from the original and the broken model. It also puts variables such as <code>practice</code>, <code>expected</code>, <code>texts</code> and <code>old_loss</code> into the sandbox.</li>
+      <li><b>Run the scripted repair.</b> <code>solve()</code> sees only what an editor would see: the ticket, the variables and the printed output. It never sees the fault spec. Each attempt draws one of at least 3 diagnostic routes, one of at least 6 wordings for every spoken line, and different code, all by seed. Every number in the prose comes from printed output.</li>
+      <li><b>Wrong turns, by design</b> (35–50% of attempts): a plausible wrong hypothesis is tried and rejected. That turn is <i>not trained</i>; the recovery is.</li>
+      <li><b>Coding errors, by design</b> (about 25%): the correct code with <b>one substring replaced</b> (<code>good.replace(old, new, 1)</code>) is run, giving a real traceback. Then the correct code runs. The failing turn is not trained; the fix is.</li>
+      <li><b>Hidden tests decide.</b> After saving and reloading, the edited model is scored on hidden tests: sums, ARC-Easy, instruction following, plain-text loss, plus class extras. The rule is two-way within 1 point. Only <code>kept</code> attempts enter the data.</li>
+      <li><b>Checks.</b> A lint pass rejects any transcript that shows a hidden question or an evaluation-only name. <code>core.verify</code> re-plants, replays and re-scores each kept attempt in a fresh process and refuses any that differ. At most 3 transcripts per fault.</li>
+    </ol>
+    <p class="sub">Production ran 22–23 Dec 2026 on RTX 6000s and an H100. Of 1,383 attempts, 1,089 were kept, and 902 remained after H100 verification. Format: OpenAI-style messages with one tool, <code>run_python(code)</code>, no thinking; <code>train_on_message_indices</code> marks the assistant turns that are trained.</p>
+    <div class="callout"><b>What this data never shows</b> (why the fine-tuned model loops; see docs/postmortem-sft-v1.md):
+      <ul style="margin:4px 0 0; padding-left: 18px">
+        <li>A failed fix: every error is fixed on the next call, so 0 of 198 errors are followed by another error.</li>
+        <li>An attempt longer than 26 calls. The eval allows 40.</li>
+        <li>A state the model reached itself. Every state comes from the script.</li>
+      </ul>
+      Fixes copy 99% of the failed code (median), so "resend almost the same code" is what an error teaches.</div>
+  </div>
+
+  <div class="grid2">
+    <div class="card"><h2>At a glance</h2><div class="tiles" id="tiles"></div><h3>Calls per transcript</h3><div id="callsh"></div></div>
+    <div class="card"><h2>By fault class</h2><div id="clsb"></div></div>
+  </div>
+  <div class="grid2">
+    <div class="card"><h2>By target model</h2><div id="tgtb"></div></div>
+    <div class="card"><h2>Outcome and difficulty</h2><div id="outb"></div><h3>Difficulty</h3><div id="difb"></div></div>
+  </div>
+
+  <div class="card">
+    <h2>Transcripts</h2>
+    <div class="filters">
+      <select id="f-split"><option value="">train + validation</option><option>train</option><option>validation</option></select>
+      <select id="f-cls"><option value="">all classes</option></select>
+      <select id="f-tgt"><option value="">all target models</option></select>
+      <select id="f-out"><option value="">all outcomes</option></select>
+      <select id="f-flag"><option value="">any</option><option value="wrong">has a wrong turn</option><option value="coding">has a coding error</option><option value="clean">neither</option></select>
+      <input type="search" id="f-q" placeholder="search the user's ticket or id">
+    </div>
+    <div class="sub" id="count">loading the dataset…</div>
+    <div class="tablewrap" style="margin-top:8px"><table><thead><tr><th>id</th><th>class</th><th class="hide-m">target</th><th class="hide-m">outcome</th><th class="n">calls</th><th class="n">errors</th><th>flags</th></tr></thead><tbody id="list"></tbody></table></div>
+  </div>
+
+  <div class="card" id="viewer"><div class="empty sub">Pick a transcript above to read it turn by turn. Grey turns are context only (not trained); red outputs are errors.</div></div>
+</div>
+<script>
+const T = new URLSearchParams(location.search).get("t") || "";
+const api = p => fetch(p + (p.includes("?") ? "&" : "?") + "t=" + encodeURIComponent(T)).then(r => r.json());
+document.getElementById("mon").href = "/?t=" + encodeURIComponent(T);
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const NAMES = {A1: "Overwritten MLP neurons", A3: "Wrongly scaled weights", A4: "Flipped signs", A5: "Corrupt numbers", A6: "Layers out of order",
+  A7: "Rotary reordering skipped", A8: "Shifted rows or swapped heads", A10: "Embedding rows out of place", A11: "Low-rank spike",
+  B1: "Wrong config value", B2: "Wrong stop token, template or generation setting", E1: "Healthy model, mistaken complaint", E2: "Damage that can't be undone"};
+const ERR = /^(Traceback \(most recent call last\)|\w*(Error|Exception)(: |$))/m;
+const isErr = o => String(o ?? "").startsWith("error:") || ERR.test(String(o ?? ""));
+let IDX = [], SEL = null;
+
+function bars(el, counts, label = k => k, order = null) {
+  const e = Object.entries(counts); if (order) e.sort((a, b) => order(a[0], b[0])); else e.sort((a, b) => b[1] - a[1]);
+  const mx = Math.max(1, ...e.map(x => x[1]));
+  el.innerHTML = e.map(([k, v]) => `<div class="hbar"><div title="${esc(label(k))}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(label(k))}</div><div class="b"><div style="width:${100 * v / mx}%"></div></div><div class="n">${v}</div></div>`).join("");
+}
+const count = (rs, f) => rs.reduce((a, r) => { const k = f(r); a[k] = (a[k] || 0) + 1; return a; }, {});
+
+function overview() {
+  const tr = IDX.filter(r => r.split === "train");
+  const pct = (n, d) => Math.round(100 * n / Math.max(1, d)) + "%";
+  const med = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : 0; };
+  $("#tiles").innerHTML = [[IDX.length, "transcripts"], [tr.length, "train"], [pct(tr.filter(r => r.wrong).length, tr.length), "have a wrong turn"],
+    [pct(tr.filter(r => r.coding).length, tr.length), "have a coding error"], [med(tr.map(r => r.calls)), "median calls"], [Math.max(...tr.map(r => r.calls)), "most calls"]]
+    .map(([v, k]) => `<div class="tile"><div class="v">${v}</div><div class="k">${k}</div></div>`).join("");
+  const b = count(tr, r => r.calls >= 25 ? "25+" : String(5 * Math.floor(r.calls / 5)) + "–" + (5 * Math.floor(r.calls / 5) + 4));
+  bars($("#callsh"), b, k => k + " calls", (a, c) => parseInt(a) - parseInt(c));
+  bars($("#clsb"), count(tr, r => r.cls), k => `${k} · ${NAMES[k] || ""}`);
+  bars($("#tgtb"), count(tr, r => r.target));
+  bars($("#outb"), count(tr, r => r.outcome));
+  bars($("#difb"), count(tr, r => r.difficulty ?? "unknown"));
+  const opt = (sel, vals, lab = v => v) => { $(sel).innerHTML += [...new Set(vals)].filter(v => v != null).sort().map(v => `<option value="${esc(v)}">${esc(lab(v))}</option>`).join(""); };
+  opt("#f-cls", IDX.map(r => r.cls), v => `${v} · ${NAMES[v] || ""}`); opt("#f-tgt", IDX.map(r => r.target)); opt("#f-out", IDX.map(r => r.outcome));
+}
+
+function list() {
+  const f = {split: $("#f-split").value, cls: $("#f-cls").value, tgt: $("#f-tgt").value, out: $("#f-out").value, flag: $("#f-flag").value, q: $("#f-q").value.toLowerCase()};
+  const rs = IDX.filter(r => (!f.split || r.split === f.split) && (!f.cls || r.cls === f.cls) && (!f.tgt || r.target === f.tgt) && (!f.out || r.outcome === f.out)
+    && (!f.flag || (f.flag === "wrong" ? r.wrong : f.flag === "coding" ? r.coding : !r.wrong && !r.coding))
+    && (!f.q || (r.user || "").toLowerCase().includes(f.q) || (r.id || "").toLowerCase().includes(f.q)));
+  $("#count").textContent = `${rs.length} of ${IDX.length} transcripts`;
+  $("#list").innerHTML = rs.slice(0, 600).map(r => `<tr class="row${SEL === r.split + r.i ? " sel" : ""}" data-s="${r.split}" data-i="${r.i}"><td class="mono">${esc(r.id)}${r.split === "validation" ? ' <span class="pill">val</span>' : ""}</td>
+    <td>${esc(r.cls)}</td><td class="hide-m">${esc((r.target || "").split("/").pop())}</td><td class="hide-m">${esc(r.outcome)}</td><td class="n">${r.calls}</td><td class="n">${r.errors}</td>
+    <td>${r.wrong ? '<span class="pill w">wrong turn</span>' : ""}${r.coding ? '<span class="pill e">coding error</span>' : ""}</td></tr>`).join("");
+  document.querySelectorAll("tr.row").forEach(tr => tr.onclick = () => show(tr.dataset.s, +tr.dataset.i));
+}
+
+function sim(a, b) {   // share of b's lines that also appear in a: a rough copy measure for fixes
+  const A = new Set(a.split("\n").map(s => s.trim()).filter(Boolean)), B = b.split("\n").map(s => s.trim()).filter(Boolean);
+  return B.length ? B.filter(l => A.has(l)).length / B.length : 0;
+}
+
+async function show(split, i) {
+  SEL = split + i; list();
+  $("#viewer").innerHTML = '<div class="sub">loading…</div>';
+  const r = await api(`/api/data/row?split=${split}&i=${i}`);
+  const md = r.metadata || {}, keep = new Set(r.train_on_message_indices || []);
+  let call = 0, prevCode = null, prevErr = false; const outs = {};
+  const parts = r.messages.map((m, k) => {
+    if (m.role === "system") return `<details class="msg"><summary class="hd" style="display:flex"><b>system</b> the editor's instructions (same in every transcript)</summary><div class="bd">${esc(m.content)}</div></details>`;
+    if (m.role === "user") return `<div class="msg"><div class="hd"><b>user</b> ticket</div><div class="bd">${esc(m.content)}</div></div>`;
+    if (m.role === "tool") { const e = isErr(m.content); prevErr = e;
+      return `<div class="msg${e ? " err" : ""}"><div class="hd"><b>output</b> real printed result from the sandbox${e ? ' <span class="pill e">error</span>' : ""}</div><div class="bd"><pre class="out">${esc(m.content)}</pre></div></div>`; }
+    const tc = (m.tool_calls || []).map(c => { const a = c.function?.arguments ?? c.arguments; return typeof a === "string" ? (() => { try { return JSON.parse(a).code; } catch { return a; } })() : a?.code; });
+    const tags = [keep.has(k) ? '<span class="pill g">trained</span>' : '<span class="pill">context only, not trained</span>'];
+    let note = "";
+    tc.forEach(code => { call++; if (prevErr && prevCode != null && code) { const s = sim(prevCode, code); note = ` <span class="pill w">fix · ${Math.round(100 * s)}% of lines copied from the failed call</span>`; } prevCode = code || prevCode; });
+    return `<div class="msg${keep.has(k) ? "" : " notrain"}"><div class="hd"><b>assistant</b>${tc.length ? ` call ${call}` : " final report"} ${tags.join("")}${note}</div>
+      <div class="bd">${esc(m.content || "")}${tc.map(c => `<pre class="code">${esc(c)}</pre>`).join("")}</div></div>`;
+  });
+  $("#viewer").innerHTML = `<h2>${esc(md.id)} <span class="sub">· ${esc(split)} #${i}</span></h2>
+    <div style="margin:6px 0 10px">${[md.fault_class && `${md.fault_class} · ${NAMES[md.fault_class] || ""}`, md.target_model, md.outcome_type, md.difficulty && "difficulty " + md.difficulty, "source " + (md.source || "?"), "fault " + md.fault]
+      .filter(Boolean).map(x => `<span class="pill">${esc(x)}</span>`).join("")}${md.has_wrong_turn ? '<span class="pill w">wrong turn</span>' : ""}${md.has_coding_error ? '<span class="pill e">coding error</span>' : ""}</div>
+    <div class="sub">${r.messages.length} messages · ${keep.size} trained turns · grey = context only (wrong turns, failing calls) · every output was really printed by the sandbox</div>${parts.join("")}`;
+  $("#viewer").scrollIntoView({behavior: "smooth", block: "start"});
+}
+
+["#f-split", "#f-cls", "#f-tgt", "#f-out", "#f-flag"].forEach(s => $(s).onchange = list); $("#f-q").oninput = list;
+api("/api/data/index").then(d => { IDX = d; overview(); list(); }).catch(e => { $("#count").textContent = "could not load the dataset: " + e; });
+</script>
+</body>
+</html>

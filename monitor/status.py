@@ -1,6 +1,6 @@
 """Prints one JSON snapshot of this machine's runs: GPU, SFT training, WeightBench, checkpoint eval, RL.
 Standard library only, read-only: monitor.py pipes it over ssh (`ssh host python3 - < status.py`), nothing is installed."""
-import sys, glob, json, os, re, subprocess, time, urllib.request
+import collections, sys, glob, json, os, re, subprocess, time, urllib.request
 
 H = os.path.expanduser("~")
 MODEL = "qwen4-35b-a3b"
@@ -107,7 +107,8 @@ def ckpt_eval():               # scored with ~/ckpt_eval/score.py: A+B repair ra
             continue
         s, h = score.score(name, w), score.score(name, w, "report")
         out[name] = dict(attempts=len(glob.glob(f"{r}/{name}/*.json")), kept=s["ab_kept"], scored=s["ab_n"],
-                         report=[h["ab_kept"], h["ab_n"]], e1=s["e1"], e2=s["e2"], infra=s["infra"])
+                         report=[h["ab_kept"], h["ab_n"]], e1=s["e1"], e2=s["e2"], infra=s["infra"],
+                         behaviour=score.behaviour(name) if hasattr(score, "behaviour") else None)
     jobs = f"{H}/ckpt_eval/jobs.json"
     return dict(models=out, weak=len(w), eval_set=len(json.load(open(jobs))) if os.path.exists(jobs) else None)
 
@@ -138,7 +139,27 @@ def pipeline():                # rl/pipeline.sh: stage markers, self-play counts
                 sft2=jsonl(f"{o}/sft2/metrics.jsonl")[-100:], log=tail(f"{o}/pipeline.log", 8))
 
 
+def sft2():                    # SFT v2 data generation (rl/gen_recovery.py) and the data gate (sft/audit_data.py)
+    d = f"{H}/sft2/gen/eps"
+    if not os.path.isdir(d):
+        return None
+    now, eps = time.time(), []
+    for f in glob.glob(f"{d}/*.json"):
+        try:
+            e = json.load(open(f))
+        except ValueError:
+            continue
+        md = e.get("metadata") or {}
+        eps.append(dict(mode=(e.get("plan") or {}).get("mode"), outcome=md.get("outcome"), recent=now - os.path.getmtime(f) < 1800,
+                        handoff=bool((e.get("handoff") or {}).get("turn") is not None), resamples=e.get("loop_resamples", 0)))
+    by = lambda k: dict(collections.Counter(x[k] for x in eps))
+    gate = tail(f"{H}/sft2/audit.log", 16) if os.path.exists(f"{H}/sft2/audit.log") else None
+    return dict(episodes=len(eps), planned=1200, kept=sum(x["outcome"] == "kept" for x in eps), by_mode=by("mode"), by_outcome=by("outcome"),
+                last_30min=sum(x["recent"] for x in eps), handoffs=sum(x["handoff"] for x in eps), loop_resamples=sum(x["resamples"] for x in eps),
+                running="gen" in sh("tmux ls -F '#S'").split("\n"), gate=gate, log=tail(f"{H}/sft2/gen.log", 6))
+
+
 up = float(open("/proc/uptime").read().split()[0])
 print(json.dumps(dict(time=time.strftime("%H:%M:%S UTC", time.gmtime()), uptime_h=round(up / 3600, 2), gpu=gpu(),
                       sessions=[s for s in sh("tmux ls -F '#S'").split("\n") if s],
-                      training=training(), bench=bench(), ckpt_eval=ckpt_eval(), rl=rl(), pipeline=pipeline())))
+                      training=training(), bench=bench(), ckpt_eval=ckpt_eval(), rl=rl(), pipeline=pipeline(), sft2=sft2())))
