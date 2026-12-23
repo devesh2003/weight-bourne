@@ -42,6 +42,7 @@ WeightSmith transcripts ──► sft/train_qwen4.py ──► LoRA adapters (ck
 | `sft/` | `train_qwen4.py` (LoRA SFT, resumable, adapters and per-class val loss at every checkpoint), `run_train.sh` (tmux launcher), `install.sh` + `requirements.lock` (reproducible env), `verify_mask.py` (checks the loss mask on every example) |
 | `eval/` | `ws_eval.py` (a vLLM-served model as the WeightSmith solver, on a fixed set of faults from seeds ≥ 900000), `eval_ckpts.sh` (serves every adapter and benchmarks them coarse to fine), `progress.py` (one table: loss and repair rate per checkpoint) |
 | `serve/` | `serve_qwen4.sh` (vLLM tuned for throughput: NVFP4 KV cache, MTP speculative decoding, CPU KV offload, optional LoRA adapters), `start_qwen4_bench.sh` (WeightBench against the local server) |
+| `monitor/` | live status page for both machines: `python3 monitor/monitor.py`, then open http://127.0.0.1:8787 |
 | `docs/` | time and cost estimates, decisions |
 
 ## Quick start
@@ -63,7 +64,7 @@ On a machine, the scripts live at `~/train` (from `sft/`), `~/ckpt_eval` (from `
 
 ## Ground rules
 
-- **Evaluation stays separate from training.** SFT data came from WeightSmith seeds 100–199,999. RL uses seeds 200,000–899,999. Checkpoint evaluation uses seeds ≥ 900,000 and WeightSmith's held-out classes, models, names and triggers.
+- **Evaluation stays separate from training.** SFT data came from WeightSmith seeds 100–199,999. RL uses seeds 200,000–899,999. Checkpoint evaluation uses seeds ≥ 900,000. Seeds alone aren't enough, because some classes plant the same fault from different seeds (B1, A7, A4, B2, A10, A6 and E2 repeat). So `ws_eval.py screen` plants every candidate first and keeps only faults that appear in neither the SFT train nor the validation set. RL then skips every fault in the eval set (`eval_faults.txt`).
 - **The solver sees only what a model owner would tell it**: the report and its own tool output. It never sees the original weights, the planted fault or the hidden tests.
 - **Every number in this repo comes from a logged run.**
 - **Nothing private is committed**: no keys, tokens, datasets or machine addresses.

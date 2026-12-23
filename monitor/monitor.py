@@ -1,0 +1,44 @@
+"""Live status page for the Lambda runs, served on this Mac only: http://127.0.0.1:8787
+    python3 monitor/monitor.py            (HOSTS / KEY below; nothing is installed on the servers)
+Every 30 s it runs status.py on each server over ssh and keeps the latest snapshot; the page polls /api/status."""
+import json, os, subprocess, threading, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+HOSTS = json.loads(os.environ.get("WB_HOSTS", "{}")) or {"H100 #1 (benchmark, then RL)": "68.209.73.204",
+                                                         "H100 #2 (SFT, then checkpoint eval)": "209.20.157.217"}
+KEY = os.path.expanduser(os.environ.get("WB_KEY", "~/Desktop/Pinewheel/basic-lambda.pem"))
+PORT, EVERY = int(os.environ.get("WB_PORT", 8787)), 30
+HERE = os.path.dirname(os.path.abspath(__file__))
+state = {name: dict(ok=False, error="not polled yet") for name in HOSTS}
+
+
+def poll(name, ip):
+    while True:
+        try:
+            r = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-i", KEY, f"ubuntu@{ip}", "python3", "-"],
+                               stdin=open(f"{HERE}/status.py"), capture_output=True, text=True, timeout=90)
+            state[name] = dict(ok=True, polled=time.time(), **json.loads(r.stdout)) if r.returncode == 0 else \
+                dict(state[name], ok=False, error=(r.stderr or "no output")[-300:], polled=time.time())
+        except Exception as e:      # keep the last good snapshot, mark it stale
+            state[name] = dict(state[name], ok=False, error=str(e)[-300:], polled=time.time())
+        time.sleep(EVERY)
+
+
+class Page(BaseHTTPRequestHandler):
+    def do_GET(self):
+        body, kind = (json.dumps(dict(now=time.time(), hosts=state)).encode(), "application/json") if self.path.startswith("/api/") \
+            else (open(f"{HERE}/index.html", "rb").read(), "text/html; charset=utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", kind)
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *a):
+        pass
+
+
+for name, ip in HOSTS.items():
+    threading.Thread(target=poll, args=(name, ip), daemon=True).start()
+print(f"monitor on http://127.0.0.1:{PORT}", flush=True)
+ThreadingHTTPServer(("127.0.0.1", PORT), Page).serve_forever()

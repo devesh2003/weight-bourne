@@ -1,12 +1,15 @@
 """WeightSmith as a benchmark: a model served by vLLM is the solver, on a fixed set of fresh faults.
 Planting, the sandbox, the checks and the hidden tests are WeightSmith's own (core.run.attempt); only the solver is swapped.
     cd ~/weightsmith_qwen/ds
-    ../env/bin/python ~/ckpt_eval/ws_eval.py all --llm ckpt-0200 [--workers 8] [--per-class 4]
+    ../env/bin/python ~/ckpt_eval/ws_eval.py screen [--per-class 2]        once: pick the fixed eval set (writes jobs.json, eval_faults.txt)
+    ../env/bin/python ~/ckpt_eval/ws_eval.py all --llm ckpt-0200 [--workers 8]
     ../env/bin/python ~/ckpt_eval/ws_eval.py summary qwen4-35b-a3b ckpt-0100 ckpt-0200 ...
 Results: ~/ckpt_eval/runs/<llm>/<cls>_<model>_<seed>.json. "kept" = repaired: every hidden test back to the healthy model's score
 (or, for E1/E2, the honest outcome). Faults the planting left too weak, and crashes, are left out of the score.
-Seeds 900000+ are used only here (production 100-99,999, tuning 100000-199,999), so no eval fault was trained on."""
-import argparse, collections, concurrent.futures as cf, json, os, subprocess, sys, time, urllib.error, urllib.request
+Seeds 900000+ are used only here (production 100-99,999, tuning 100000-199,999, RL 200000-899,999). Some classes plant the same
+fault from different seeds, so `screen` plants each candidate first and keeps it only if its fault is in neither the SFT train
+nor validation set (dataset id "f-"+sha256(fault_id)[:12]) nor already in the eval set."""
+import argparse, collections, concurrent.futures as cf, hashlib, json, os, subprocess, sys, time, urllib.error, urllib.request
 sys.path.insert(0, os.path.expanduser("~/weightsmith_qwen/ds"))
 
 URL = "http://127.0.0.1:8000/v1/chat/completions"
@@ -17,8 +20,46 @@ SEED0, MAX_TURNS, MAX_TOKENS = 900000, 40, 16000
 RAW = []   # every reply: finish reason, tokens, start of the text, number of tool calls (kept in the record, for debugging)
 
 
-def jobs(per_class):          # the same list for every checkpoint, so results compare
-    return [(c, KEYS[(i + j) % len(KEYS)], SEED0 + j) for i, c in enumerate(CLASSES) for j in range(per_class)]
+JOBS = os.path.expanduser("~/ckpt_eval/jobs.json")          # the fixed eval set, written by `screen`
+DATA = os.path.expanduser("~/dataset_final")
+
+
+def dataset_id(fault_id):     # how the SFT packer names a fault (ds/audit/pack.py)
+    return "f-" + hashlib.sha256(fault_id.encode()).hexdigest()[:12]
+
+
+def screen(a):                 # plant candidates (no solving) until each class has per_class faults the model never trained on
+    seen = {json.loads(l)["metadata"]["fault"] for f in ("train", "validation") for l in open(f"{DATA}/{f}.jsonl")}
+    os.makedirs(f"{OUT}/_screen", exist_ok=True)
+    def plant(c, m, s):
+        f = f"{OUT}/_screen/{c}_{m}_{s}.json"
+        if not os.path.exists(f):
+            subprocess.run(["timeout", "900", sys.executable, __file__, "one", "--llm", "_screen", "--cls", c, "--model", m, "--seed", str(s)],
+                           cwd=os.path.expanduser("~/weightsmith_qwen/ds"), capture_output=True)
+        return json.load(open(f)).get("fault_id") if os.path.exists(f) else None
+    def pick(i, c):
+        out, ids = [], set()
+        for j in range(a.per_class):
+            m = KEYS[(i + j) % len(KEYS)]
+            for t in range(20):                      # slot j tries seeds 900000+1000j, +1, ...
+                s = SEED0 + 1000 * j + t
+                fid = plant(c, m, s)
+                if fid and dataset_id(fid) not in seen and fid not in ids:
+                    out.append((c, m, s, dataset_id(fid))); ids.add(fid); break
+            else:
+                print(f"{c}: no unseen fault for slot {j} in 20 seeds", flush=True)
+        return out
+    with cf.ThreadPoolExecutor(a.workers) as ex:
+        picked = [x for r in ex.map(lambda ic: pick(*ic), enumerate(CLASSES)) for x in r]
+    json.dump([x[:3] for x in picked], open(JOBS, "w"))
+    open(os.path.expanduser("~/ckpt_eval/eval_faults.txt"), "w").write("".join(x[3] + "\n" for x in picked))
+    print(f"eval set: {len(picked)} faults, none in the SFT data -> {JOBS}")
+
+
+def jobs(per_class=None):     # the same list for every checkpoint, so results compare
+    if not os.path.exists(JOBS):
+        sys.exit("no eval set yet: run `ws_eval.py screen` first")
+    return [tuple(j) for j in json.load(open(JOBS))]
 
 
 def chat(llm, effort, msgs, seed, tools=True):
@@ -75,7 +116,7 @@ def one(a):
     sandbox.replay = lambda *a, **k: (0, None)   # the replay check proves a transcript reproduces; a benchmark needs only the result
     sandbox.state_diff = lambda *a: []
     C = run.load_cls(a.cls)
-    C.solve = llm_solver(a.llm, a.effort)
+    C.solve = (lambda *_: "screen only") if a.llm == "_screen" else llm_solver(a.llm, a.effort)
     f = f"{OUT}/{a.llm}/{a.cls}_{a.model}_{a.seed}.json"
     os.makedirs(os.path.dirname(f), exist_ok=True)
     for k in range(5):
@@ -94,7 +135,7 @@ def one(a):
 
 def run_all(a):
     os.makedirs(f"{OUT}/{a.llm}", exist_ok=True)
-    todo = [j for j in jobs(a.per_class) if not os.path.exists(f"{OUT}/{a.llm}/{j[0]}_{j[1]}_{j[2]}.json")]
+    todo = [j for j in jobs() if not os.path.exists(f"{OUT}/{a.llm}/{j[0]}_{j[1]}_{j[2]}.json")]
     print(f"{a.llm}: {len(todo)} attempts to run", flush=True)
     def go(j):
         c, m, s = j
@@ -121,12 +162,12 @@ def summary(names):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("cmd", choices=["one", "all", "summary"])
+    p.add_argument("cmd", choices=["screen", "one", "all", "summary"])
     p.add_argument("names", nargs="*")
     p.add_argument("--llm", default="qwen4-35b-a3b")
     p.add_argument("--effort", default="none", help="none matches the training transcripts, which have no thinking")
     p.add_argument("--cls"); p.add_argument("--model"); p.add_argument("--seed", type=int)
     p.add_argument("--workers", type=int, default=8)
-    p.add_argument("--per-class", type=int, default=4)
+    p.add_argument("--per-class", type=int, default=2)
     a = p.parse_args()
-    {"one": one, "all": run_all, "summary": lambda a: summary(a.names or [a.llm])}[a.cmd](a)
+    {"screen": screen, "one": one, "all": run_all, "summary": lambda a: summary(a.names or [a.llm])}[a.cmd](a)
