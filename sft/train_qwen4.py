@@ -5,9 +5,11 @@ import json, os, sys
 import numpy as np
 
 MODEL = os.path.expanduser("~/models/Qwen4-35B-A3B-FP8")   # == unsloth/Qwen4-35B-A3B-FP8, same files
-TRAIN = os.path.expanduser("~/dataset_final/train.jsonl")
-VALID = os.path.expanduser("~/dataset_final/validation.jsonl")
-OUT = os.path.expanduser("~/train/out")
+E = os.environ.get  # TRAIN, VALID, OUT, EPOCHS, LR, INIT_ADAPTER can be overridden from the environment (later pipeline stages)
+TRAIN = os.path.expanduser(E("TRAIN", "~/dataset_final/train.jsonl"))
+VALID = os.path.expanduser(E("VALID", "~/dataset_final/validation.jsonl"))
+OUT = os.path.expanduser(E("OUT", "~/train/out"))
+INIT_ADAPTER = os.path.expanduser(E("INIT_ADAPTER", ""))  # start from this LoRA adapter folder instead of a fresh LoRA
 MAX_LEN = 16384            # longest of the 902 examples is 14,589 tokens (p95 9.5k); longer rows are dropped, not cut
 REASONING_EFFORT = "off"   # the transcripts have no thinking, so train the no-thinking format
 LORA_R, LORA_ALPHA = 16, 16  # serve with vllm --enable-lora --max-lora-rank 16
@@ -15,7 +17,7 @@ LORA_R, LORA_ALPHA = 16, 16  # serve with vllm --enable-lora --max-lora-rank 16
 # Routed experts are left frozen: vLLM can't load fused-expert LoRA for this model (no is_3d_moe_weight).
 TARGETS = ["q_proj", "k_proj", "v_proj", "o_proj", "in_proj_qkv", "in_proj_z", "out_proj"]
 BATCH, GRAD_ACC = 1, 4     # 4 examples per optimizer step
-EPOCHS, LR, WARMUP = 2, 1e-4, 10  # small set (853): 2 passes, pick the best checkpoint by val loss
+EPOCHS, LR, WARMUP = int(E("EPOCHS", 2)), float(E("LR", 1e-4)), 10  # small set (853): 2 passes, pick the best checkpoint by val loss
 SAVE_EVERY_EXAMPLES = 100
 SAVE_STEPS = SAVE_EVERY_EXAMPLES // (BATCH * GRAD_ACC)
 assert SAVE_STEPS * BATCH * GRAD_ACC == SAVE_EVERY_EXAMPLES, "SAVE_EVERY_EXAMPLES must be a multiple of BATCH*GRAD_ACC"
@@ -84,8 +86,9 @@ if CHECK:
     print("".join(out) + ("⟧" if prev else ""))
     sys.exit()
 
-import time
+import re, time
 import torch
+re._MAXCACHE = 4096  # the FP8 config lists 809 modules_to_not_convert regexes: > re's 512-entry cache = ~1 h of recompiling at load
 from unsloth import FastLanguageModel
 from transformers import Trainer, TrainerCallback, TrainingArguments, DataCollatorForSeq2Seq
 from transformers.trainer_utils import get_last_checkpoint
@@ -95,6 +98,12 @@ model, _ = FastLanguageModel.from_pretrained(  # as in Unsloth's Qwen4 FP8 noteb
 model = FastLanguageModel.get_peft_model(
     model, r=LORA_R, lora_alpha=LORA_ALPHA, lora_dropout=0, bias="none", target_modules=TARGETS,
     use_gradient_checkpointing="unsloth", random_state=0)  # "unsloth" checkpointing offloads activations: long rows fit
+if INIT_ADAPTER:  # same targets/rank, but the LoRA weights come from a saved adapter (e.g. the best SFT checkpoint)
+    from peft import set_peft_model_state_dict
+    from safetensors.torch import load_file
+    res = set_peft_model_state_dict(model, load_file(f"{INIT_ADAPTER}/adapter_model.safetensors"))
+    assert not res.unexpected_keys and not [k for k in res.missing_keys if "lora_" in k], res
+    print("initialized LoRA from", INIT_ADAPTER)
 model.print_trainable_parameters()
 CLASSES = sorted({r["metadata"]["fault_class"] for r in valid_rows})
 
