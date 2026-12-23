@@ -1,0 +1,12 @@
+# keys, tokens and private data never go in this repo
+*.pem
+.env
+*.jsonl
+dataset_final/
+# build and run outputs
+env/
+.venv/
+out/
+runs/
+__pycache__/
+*.log
