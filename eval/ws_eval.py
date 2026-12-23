@@ -138,10 +138,17 @@ def run_all(a):
     def done(j):              # a finished attempt is skipped; a crash or dead sandbox (not the model's doing) is run again
         f = f"{OUT}/{a.llm}/{j[0]}_{j[1]}_{j[2]}.json"
         return os.path.exists(f) and json.load(open(f))["outcome"] not in ("crashed", "sandbox_died")
+    skip = os.path.expanduser("~/ckpt_eval/skip_models")   # models dropped mid-sweep, one name per line
+    if os.path.exists(skip) and a.llm in open(skip).read().split():
+        print(f"{a.llm}: listed in {skip}, skipped", flush=True); return
     todo = [j for j in jobs() if not done(j)]
+    if os.path.exists(os.path.expanduser("~/ckpt_eval/reverse")):   # a second machine on the same model starts from the other end
+        todo.reverse()
     print(f"{a.llm}: {len(todo)} attempts to run", flush=True)
     def go(j):
         c, m, s = j
+        if done(j):           # finished meanwhile by the other machine (records are synced between them)
+            return
         cmd = [sys.executable, __file__, "one", "--llm", a.llm, "--effort", a.effort, "--cls", c, "--model", m, "--seed", str(s)]
         subprocess.run(["timeout", "3600", *cmd], cwd=os.path.expanduser("~/weightsmith_qwen/ds"), capture_output=True)
         f = f"{OUT}/{a.llm}/{c}_{m}_{s}.json"
