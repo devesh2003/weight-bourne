@@ -64,7 +64,7 @@ def jobs(per_class=None):     # the same list for every checkpoint, so results c
 
 def chat(llm, effort, msgs, seed, tools=True):
     from core import sandbox
-    body = dict(model=llm, messages=msgs, tools=[sandbox.TOOL], max_tokens=MAX_TOKENS, seed=seed,
+    body = dict(model=llm, messages=msgs, tools=[json.loads(json.dumps(sandbox.TOOL, sort_keys=True))], max_tokens=MAX_TOKENS, seed=seed,
                 temperature=0.7, top_p=0.8, reasoning_effort=effort, tool_choice="auto" if tools else "none")
     for wait in (5, 15, 45, 120, 300):
         try:
@@ -135,7 +135,10 @@ def one(a):
 
 def run_all(a):
     os.makedirs(f"{OUT}/{a.llm}", exist_ok=True)
-    todo = [j for j in jobs() if not os.path.exists(f"{OUT}/{a.llm}/{j[0]}_{j[1]}_{j[2]}.json")]
+    def done(j):              # a finished attempt is skipped; a crash or dead sandbox (not the model's doing) is run again
+        f = f"{OUT}/{a.llm}/{j[0]}_{j[1]}_{j[2]}.json"
+        return os.path.exists(f) and json.load(open(f))["outcome"] not in ("crashed", "sandbox_died")
+    todo = [j for j in jobs() if not done(j)]
     print(f"{a.llm}: {len(todo)} attempts to run", flush=True)
     def go(j):
         c, m, s = j
@@ -147,7 +150,11 @@ def run_all(a):
         list(ex.map(go, todo))
 
 
-def summary(names):
+def summary(names):          # the scoring rule lives in score.py (shared with progress.py and pipeline.sh)
+    subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "score.py"), *names])
+
+
+def summary_old(names):
     print(f"{'llm':16} {'kept':>9}  " + " ".join(f"{c:>4}" for c in CLASSES) + "  outcomes")
     for n in names:
         recs = [json.load(open(f"{OUT}/{n}/{f}")) for f in sorted(os.listdir(f"{OUT}/{n}")) if f.endswith(".json")]

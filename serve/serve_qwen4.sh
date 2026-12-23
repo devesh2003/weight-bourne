@@ -12,10 +12,12 @@ OFFLOAD_GB=${OFFLOAD_GB:-48}          # CPU RAM for evicted KV blocks, so long a
 EXTRA=(); [ "$OFFLOAD_GB" -gt 0 ] && EXTRA=(--kv-offloading-backend native --kv-offloading-size "$OFFLOAD_GB")
 LORA_DIR=${LORA_DIR:-}               # e.g. ~/train/out/adapters: also serve every ckpt-* adapter there, under its folder name
 if [ -n "$LORA_DIR" ]; then
+  NO_SPEC=1                          # LoRA together with MTP speculation is untested on this vLLM nightly: serve without MTP
   EXTRA+=(--enable-lora --max-lora-rank 16 --max-loras 4 --lora-modules)
   for d in "$LORA_DIR"/ckpt-*; do EXTRA+=("$(basename "$d")=$d"); done
 fi
 MAX_LEN=${MAX_LEN:-300000}
+[ -n "${NO_SPEC:-}" ] || EXTRA+=(--speculative-config '{"method":"mtp","num_speculative_tokens":3,"index_share_for_mtp_iteration":true}')
 exec ~/vllm_env/bin/vllm serve ~/models/Qwen4-35B-A3B-FP8 \
   --served-model-name qwen4-35b-a3b \
   --host 127.0.0.1 --port 8000 \
@@ -33,7 +35,6 @@ exec ~/vllm_env/bin/vllm serve ~/models/Qwen4-35B-A3B-FP8 \
   --enable-auto-tool-choice \
   --tool-call-parser qwen4 \
   --reasoning-parser qwen4 \
-  --speculative-config '{"method":"mtp","num_speculative_tokens":3,"index_share_for_mtp_iteration":true}' \
   --generation-config auto \
   --disable-log-requests \
   "${EXTRA[@]}"
