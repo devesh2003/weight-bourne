@@ -754,3 +754,10 @@ RL MAX_LEN 65536 (coordinator's call).
 - Decision (user): tonight's WeightBench runs stay at high, comparable with the base 0.267. A thinking-on fault eval of the base model is queued.
 - Queued: `ops/winddown/think1.sh` (tmux `think` on #1). After #1's queue and pack h1f it serves the base model and runs the 100-fault eval with `--effort high`, saved as `runs/qwen4-35b-a3b-think`. It writes `~/ckpt_eval/think_score.txt` (vs the thinking-off base), then packs h1g.
 - `ws_eval.py --name`: saves a run under a folder name other than the served model name.
+
+### 26 Dec, 4:39 a.m. IST: RL from SFT v3 finished; #2's queue re-ordered
+- The watcher logged "finished at step 32" at 4:39 a.m. IST (23:09 UTC). chain1 on #1 sent the final adapter to #2 as `ckpt-v3rl-0032`, stopped RL, and started WeightBench on `ckpt-v3rl-0032` at 4:42 a.m.
+- #2's chain2 was about to serve vLLM for the step-32 fault eval while the Sarvam eval's sandboxes held ~45 GB of the GPU. `gpu_free` would have given up after 10 min, and a failed serve would still have touched `q_eval32_done`. The step was stopped before it served anything.
+- Replaced by `ops/winddown/chain2b.sh`: it waits for `~/q_sarvam_done`, then runs the step-32 eval, then WeightBench on `ckpt-v3-0248`, then pack h2f. If vLLM fails it touches `q_eval32_failed` instead of `q_eval32_done`.
+- Sarvam progress at 4:46 a.m.: glm5.3-flash 100/100 done, glm5.3 93, deepseekv4.1-flash 65. #3's three v3+RL evals: 58–61 of 100.
+- Effect: #2's step-32 eval and WeightBench start ~1.5 h later than planned.
