@@ -92,7 +92,8 @@ def propose(policy, key, seed, sample, out):
     from classes import _w2_common as W
     rng = random.Random(f"sp|{key}|{seed}")   # same prompt for every sample of (key, seed): they form one group
     rec = dict(role="proposer", cls="SP", gate="match", key=key, seed=seed, sample=sample, policy=policy, group=f"SP|{key}|{seed}")
-    md = (run.ROOT + "/tmp" if models.GB[key] > 4 else "/dev/shm") + f"/sp_{key}_{seed}_{sample}_{os.getpid()}"   # as rollout.py; fd = f"{out}/fault_{key}_{seed}_{sample}"; S = None; t0 = time.time()
+    md = (run.ROOT + "/tmp" if models.GB[key] > 4 else "/dev/shm") + f"/sp_{key}_{seed}_{sample}_{os.getpid()}"   # as rollout.py
+    fd = f"{out}/fault_{key}_{seed}_{sample}"; S = None; t0 = time.time()
     try:
         with gpu.reserve(models.PEAK[key]):
             m, tok = models.load(key); sandbox.write_model(m, tok, md); del m, tok; run.clean()
@@ -221,7 +222,8 @@ def batch(a):
     if os.path.exists(f) and open(f, "rb").read()[-1:] not in (b"", b"\n"): open(f, "a").write("\n")   # new lines start clean
     i, n = map(int, a.shard.split("/")); target = -(-a.episodes // n)   # this shard's share of the episodes
     rng = random.Random("selfplay-batch")
-    pairs = [(rng.choice(R.KEYS), rng.randrange(R.SEEDS.start, R.SEEDS.stop)) for _ in range(a.episodes)]   # more than enough
+    # seeds from 250000: 200000-249999 are SFT data (gen_recovery.SEEDS)
+    pairs = [(rng.choice(R.KEYS), rng.randrange(250000, R.SEEDS.stop)) for _ in range(a.episodes)]   # more than enough
     todo = [(k, s) for k, s in pairs[i::n] if not all(f"P|{k}|{s}|{j}" in done for j in range(a.proposals))]   # ids hold (model, seed): no clash across shards
     lock = __import__("threading").Lock()
 

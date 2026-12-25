@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>weight-bourne · episodes</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --surface-0: #f6f6f4; --surface-1: #ffffff; --border: #e4e4e0;
+  --text-primary: #191919; --text-secondary: #666666; --grid: #ececea;
+  --series-1: #257de0; --series-2: #f47230; --series-3: #8a55d6;
+  --good: #008a17; --warning: #b26b00; --critical: #d03b3b;
+  --code: #f1f1ee; --err: #fdecec; --skip: #f3f3f1; --mark: #ffe58a;
+  --kw: #a3359b; --str: #0b7a4b; --num: #b25a00; --com: #8a8a85; --fn: #1f63b6;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --surface-0: #111111; --surface-1: #191919; --border: #2c2c2c;
+    --text-primary: #efefef; --text-secondary: #9c9c9c; --grid: #262626;
+    --series-1: #338ced; --series-2: #e76624; --series-3: #a77ef0;
+    --good: #0aac23; --warning: #d28e05; --critical: #eb6263;
+    --code: #222220; --err: #3a1f1f; --skip: #1d1d1c; --mark: #6b5a12;
+    --kw: #d48fe0; --str: #7fcf9f; --num: #f0a560; --com: #7d7d78; --fn: #7fb4f5;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+.viz-root { background: var(--surface-0); color: var(--text-primary); min-height: 100vh;
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; padding: 18px 24px 40px; }
+a { color: var(--series-1); }
+h1 { font-size: 20px; margin: 0; } h2 { font-size: 15px; margin: 0 0 10px; } h3 { font-size: 13px; margin: 12px 0 6px; color: var(--text-secondary); font-weight: 600; }
+.sub { color: var(--text-secondary); font-size: 12.5px; }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; min-width: 0; }
+code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+button, select, input[type=search] { font: inherit; font-size: 13px; padding: 5px 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-1); color: var(--text-primary); }
+button { cursor: pointer; } button:hover:not(:disabled) { border-color: var(--text-secondary); } button:disabled { opacity: .45; cursor: default; }
+input[type=search] { min-width: 200px; flex: 1; background: var(--surface-0); }
+
+/* top bar */
+.top { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 12px; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; background: var(--surface-1); padding: 5px 12px; }
+.seg button + button { border-left: 1px solid var(--border); }
+.seg button.on { background: var(--series-1); color: #fff; }
+.hosts { display: flex; gap: 10px; flex-wrap: wrap; }
+.dot { display: inline-block; width: 7px; height: 7px; border-radius: 4px; margin-right: 4px; vertical-align: 1px; background: var(--good); }
+.dot.bad { background: var(--warning); } .dot.wait { background: var(--grid); }
+
+/* summary strip */
+.strip { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 12px; margin-bottom: 12px; }
+.tiles { display: flex; gap: 22px; flex-wrap: wrap; }
+.tile .v { font-size: 21px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.2; } .tile .k { color: var(--text-secondary); font-size: 12px; }
+.tile .v small { font-size: 12px; font-weight: 500; color: var(--text-secondary); }
+.vs { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; align-items: baseline; }
+.vs .lbl { font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-secondary); padding-top: 4px; }
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+th { text-align: left; color: var(--text-secondary); font-weight: 500; border-bottom: 1px solid var(--border); padding: 4px 6px; }
+td { border-bottom: 1px solid var(--grid); padding: 4px 6px; vertical-align: middle; }
+td.n, th.n { text-align: right; }
+.mbar { display: inline-block; width: 54px; height: 7px; background: var(--grid); border-radius: 4px; overflow: hidden; vertical-align: middle; margin-left: 6px; }
+.mbar > i { display: block; height: 100%; background: var(--series-1); }
+.mbar.cut > i { background: var(--series-2); }
+
+/* filters */
+.filters { display: grid; grid-template-columns: 92px 1fr; gap: 6px 10px; align-items: start; }
+.filters .g { font-size: 12px; color: var(--text-secondary); padding-top: 3px; }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.chip { border: 1px solid var(--border); border-radius: 14px; padding: 1px 9px; font-size: 12.5px; cursor: pointer; user-select: none; background: var(--surface-1); white-space: nowrap; }
+.chip .c { color: var(--text-secondary); font-size: 11.5px; margin-left: 4px; font-variant-numeric: tabular-nums; }
+.chip:hover { border-color: var(--text-secondary); }
+.chip.on { background: var(--series-1); border-color: var(--series-1); color: #fff; } .chip.on .c { color: #ffffffcc; }
+.chip.zero { opacity: .45; }
+.toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 12px 0 8px; }
+.fsum { display: none; }
+
+/* list */
+.lhead, .row { display: grid; grid-template-columns: 66px 118px 112px 86px 46px 96px 34px 44px 38px 104px 46px minmax(0, 1fr); gap: 8px; align-items: center; padding: 6px 10px; }
+.lhead { font-size: 11.5px; color: var(--text-secondary); border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--surface-1); z-index: 1; }
+.row { border-bottom: 1px solid var(--grid); cursor: pointer; font-size: 12.5px; font-variant-numeric: tabular-nums; text-decoration: none; color: inherit; }
+.row:hover { background: var(--surface-0); }
+.row.cur { background: var(--surface-0); box-shadow: inset 3px 0 0 var(--series-1); }
+.row .n { text-align: right; }
+.row .tk { color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
+.row .tk mark, .tl mark { background: var(--mark); color: inherit; border-radius: 2px; }
+.ctxb { position: relative; height: 7px; background: var(--grid); border-radius: 4px; }
+.ctxb > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--series-1); }
+.ctxb.over > i { background: var(--series-2); }
+.ctxb > b { position: absolute; top: -2px; bottom: -2px; width: 1px; background: var(--text-secondary); }
+.more { padding: 10px; text-align: center; }
+.empty { color: var(--text-secondary); padding: 18px 10px; text-align: center; }
+
+/* badges */
+.bd { display: inline-block; border-radius: 10px; padding: 0 7px; font-size: 11.5px; line-height: 18px; white-space: nowrap; border: 1px solid transparent;
+  background: color-mix(in srgb, var(--text-secondary) 13%, transparent); color: var(--text-primary); }
+.bd.good { background: color-mix(in srgb, var(--good) 16%, transparent); color: var(--good); }
+.bd.bad { background: color-mix(in srgb, var(--critical) 14%, transparent); color: var(--critical); }
+.bd.warn { background: color-mix(in srgb, var(--warning) 16%, transparent); color: var(--warning); }
+.bd.cut { background: color-mix(in srgb, var(--series-2) 16%, transparent); color: var(--series-2); }
+.bd.blue { background: color-mix(in srgb, var(--series-1) 14%, transparent); color: var(--series-1); }
+.bd.purple { background: color-mix(in srgb, var(--series-3) 16%, transparent); color: var(--series-3); }
+.bd.line { background: transparent; border-color: var(--border); color: var(--text-secondary); }
+
+/* layout: list, or list + reader side by side on wide screens */
+.layout.ep .listpane .strip, .layout.ep .listpane .fcard { display: none; }
+@media (min-width: 1180px) {
+  .layout.ep { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 14px; align-items: start; }
+  .layout.ep .listpane { position: sticky; top: 10px; max-height: calc(100vh - 20px); display: flex; flex-direction: column; }
+  .layout.ep .listpane .listcard { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+  .layout.ep .listpane .listbody { overflow: auto; flex: 1; }
+  .layout.ep .toolbar { padding: 10px 10px 0; margin: 0 0 6px; }
+  .layout.ep .lhead { display: none; }
+  .layout.ep .row { grid-template-columns: 60px minmax(0, 1fr) 44px; grid-template-areas: "id ob rw" "id meta ctx"; row-gap: 2px; padding: 6px 10px; }
+  .layout.ep .row > * { display: none; }
+  .layout.ep .row .c-id { display: block; grid-area: id; } .layout.ep .row .c-ob { display: flex; gap: 4px; grid-area: ob; overflow: hidden; }
+  .layout.ep .row .c-rw { display: block; grid-area: rw; } .layout.ep .row .c-meta { display: block; grid-area: meta; }
+  .layout.ep .row .c-ctx { display: block; grid-area: ctx; align-self: center; }
+}
+@media (max-width: 1179px) { .layout.ep .listpane { display: none; } }
+.row .c-ob, .row .c-meta { display: none; }
+.c-meta { color: var(--text-secondary); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.layout:not(.ep) .reader { display: none; }
+
+/* reader */
+.reader .card { padding: 16px 18px; }
+.nav { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.nav .sp { flex: 1; }
+.title { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.title h2 { margin: 0; font-size: 18px; }
+.facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 8px; margin: 12px 0 4px; }
+.fact { background: var(--surface-0); border-radius: 8px; padding: 7px 10px; min-width: 0; }
+.fact .k { font-size: 11.5px; color: var(--text-secondary); } .fact .v { font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.fact .v small { font-weight: 400; color: var(--text-secondary); font-size: 12px; }
+.phase { display: flex; height: 7px; border-radius: 4px; overflow: hidden; margin-top: 5px; background: var(--grid); }
+.phase > i { display: block; height: 100%; }
+.note { font-size: 12.5px; padding: 6px 10px; border-left: 3px solid var(--warning); background: var(--surface-0); border-radius: 0 8px 8px 0; margin: 8px 0; overflow-wrap: anywhere; }
+.gate td.ok { color: var(--good); } .gate td.no { color: var(--critical); }
+.spark { position: relative; margin: 14px 0 4px; }
+.spark svg { width: 100%; height: 96px; display: block; cursor: crosshair; }
+.spark .tip { position: absolute; top: 0; pointer-events: none; background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; padding: 3px 7px; font-size: 11.5px; white-space: nowrap; display: none; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+.legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11.5px; color: var(--text-secondary); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+.turns { position: sticky; top: 0; z-index: 3; background: var(--surface-1); padding: 8px 0; margin: 6px 0 0; border-bottom: 1px solid var(--border); display: flex; gap: 8px; align-items: center; }
+.turns .strip2 { display: flex; gap: 3px; flex-wrap: wrap; flex: 1; }
+.tb { min-width: 22px; height: 22px; padding: 0 3px; font-size: 11px; line-height: 20px; text-align: center; border-radius: 5px; border: 1px solid var(--border); cursor: pointer; color: var(--text-secondary); background: var(--surface-1); font-variant-numeric: tabular-nums; }
+.tb:hover { border-color: var(--text-primary); color: var(--text-primary); }
+.tb.err { border-color: var(--critical); color: var(--critical); background: var(--err); }
+.tb.rep { border-color: var(--warning); color: var(--warning); }
+.tb.hint { box-shadow: inset 0 -3px 0 var(--series-1); }
+.tb.student { background: color-mix(in srgb, var(--series-3) 22%, transparent); color: var(--text-primary); }
+.tb.script { background: color-mix(in srgb, var(--series-3) 10%, transparent); border-style: dashed; }
+.tb.final { border-color: var(--good); color: var(--good); font-weight: 600; }
+.tb.forced { border-color: var(--series-2); color: var(--series-2); font-weight: 600; }
+.tb.at { outline: 2px solid var(--series-1); outline-offset: 1px; }
+
+/* timeline */
+.tl { margin-top: 10px; }
+.msg { border: 1px solid var(--border); border-radius: 10px; margin: 10px 0; overflow: hidden; scroll-margin-top: 96px; background: var(--surface-1); }
+.msg.flash { box-shadow: 0 0 0 2px var(--series-1); }
+.msg > .hd, .msg > summary { display: flex; gap: 6px; align-items: center; padding: 6px 10px; font-size: 12px; color: var(--text-secondary); background: var(--surface-0); flex-wrap: wrap; border-bottom: 1px solid var(--border); }
+.msg > summary { cursor: pointer; list-style: none; border-bottom: 0; } .msg[open] > summary { border-bottom: 1px solid var(--border); }
+.msg > summary::-webkit-details-marker { display: none; }
+.msg > summary::before, .out > summary::before { content: "▸"; font-size: 10px; color: var(--text-secondary); width: 10px; }
+.msg[open] > summary::before, .out[open] > summary::before { content: "▾"; }
+.msg .hd b, .msg summary b { color: var(--text-primary); font-weight: 600; }
+.msg .hd .sp { flex: 1; }
+.msg .bdy { padding: 9px 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg.student { border-left: 3px solid var(--series-3); }
+.msg.script { border-left: 3px dashed var(--series-3); }
+.msg.report { border-color: color-mix(in srgb, var(--good) 45%, var(--border)); }
+.msg.report.forced { border-color: color-mix(in srgb, var(--series-2) 55%, var(--border)); }
+.msg.notrain .bdy.say { background: var(--skip); }
+.mdh { display: block; font-weight: 700; margin: 4px 0 0; } .mdh1 { font-size: 15px; } .mdh2 { font-size: 14px; }
+.bdy code { background: var(--code); padding: 0 3px; border-radius: 4px; font-size: 12px; }
+.call { border-top: 1px solid var(--border); }
+.call .ch { display: flex; gap: 6px; align-items: center; padding: 4px 12px; font-size: 11.5px; color: var(--text-secondary); flex-wrap: wrap; }
+pre.code { margin: 0; padding: 8px 12px 10px; background: var(--code); overflow-x: auto; white-space: pre; font-size: 12px; line-height: 1.45; tab-size: 4; }
+.k { color: var(--kw); } .s { color: var(--str); } .nm { color: var(--num); } .cm { color: var(--com); font-style: italic; } .f { color: var(--fn); }
+.out { border-top: 1px solid var(--border); scroll-margin-top: 96px; }
+.out > summary { display: flex; gap: 6px; align-items: center; padding: 4px 12px; font-size: 11.5px; color: var(--text-secondary); cursor: pointer; list-style: none; flex-wrap: wrap; }
+.out > summary::-webkit-details-marker { display: none; }
+.out > summary .pv { font-family: ui-monospace, Menlo, monospace; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
+.out[open] > summary .pv { display: none; }
+.out pre { margin: 0; padding: 6px 12px 10px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; line-height: 1.4; max-height: 30em; overflow: auto; }
+.out.full pre { max-height: none; }
+.out.err { background: var(--err); }
+.out .tbk { color: var(--critical); font-weight: 600; }
+.out .cutm { background: color-mix(in srgb, var(--series-2) 22%, transparent); color: var(--series-2); font-weight: 600; border-radius: 4px; padding: 0 4px; }
+.out .runs { color: var(--text-secondary); }
+.ev { display: flex; align-items: center; gap: 10px; margin: 14px 0; font-size: 12.5px; color: var(--text-secondary); scroll-margin-top: 96px; }
+.ev::before, .ev::after { content: ""; height: 1px; flex: 1; background: currentColor; opacity: .5; }
+.ev span { max-width: 80%; text-align: center; }
+.ev.hint { color: var(--series-1); } .ev.hand { color: var(--series-3); } .ev.cut { color: var(--series-2); } .ev.cap { color: var(--critical); }
+/* fault card: what was planted and solve()'s route (never shown to the model) */
+.fault { border: 1px solid color-mix(in srgb, var(--series-3) 35%, var(--border)); border-left: 3px solid var(--series-3); border-radius: 10px; margin: 12px 0; background: var(--surface-1); overflow: hidden; }
+.fault > summary { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 7px 12px; cursor: pointer; list-style: none; background: color-mix(in srgb, var(--series-3) 7%, var(--surface-0)); font-size: 12.5px; color: var(--text-secondary); }
+.fault > summary::-webkit-details-marker { display: none; }
+.fault > summary::before { content: "▸"; font-size: 10px; width: 10px; } .fault[open] > summary::before { content: "▾"; }
+.fault > summary b { color: var(--text-primary); font-size: 13.5px; }
+.fault[open] > summary { border-bottom: 1px solid var(--border); }
+.fault .fb { padding: 8px 14px 12px; }
+.fault h4 { font-size: 12px; margin: 10px 0 4px; color: var(--text-secondary); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.fault .kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 12px; font-size: 12.5px; }
+.fault .kv .kk { color: var(--text-secondary); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.fault .kv .vv { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; overflow-wrap: anywhere; }
+.fault ol.route { margin: 4px 0 0; padding-left: 26px; }
+.fault ol.route li { margin: 6px 0; padding-left: 4px; }
+.fault ol.route li.from { list-style: none; margin-left: -26px; padding: 0; }
+.fault ol.route li.at::marker { color: var(--series-1); font-weight: 700; }
+.fault .say { white-space: pre-wrap; overflow-wrap: anywhere; }
+.fault .hintas { color: var(--text-secondary); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.fault details.code > summary { cursor: pointer; font-size: 11.5px; color: var(--text-secondary); }
+.fault details.code pre.code { border-radius: 6px; margin-top: 3px; }
+.kb { font-size: 11.5px; color: var(--text-secondary); margin-top: 18px; }
+kbd { font: 11px ui-monospace, Menlo, monospace; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; }
+
+@media (max-width: 900px) {
+  .strip { grid-template-columns: 1fr; }
+  .lhead { display: none; }
+  .row { grid-template-columns: 60px minmax(0, 1fr) 46px; grid-template-areas: "id ob rw" "id meta ctx" "tk tk tk"; row-gap: 3px; }
+  .row > * { display: none; }
+  .row .c-id { display: block; grid-area: id; } .row .c-ob { display: flex; gap: 4px; grid-area: ob; overflow: hidden; } .row .c-rw { display: block; grid-area: rw; }
+  .row .c-meta { display: block; grid-area: meta; } .row .c-ctx { display: block; grid-area: ctx; align-self: center; } .row .tk { display: block; grid-area: tk; }
+}
+@media (max-width: 640px) {
+  .viz-root { padding: 10px 10px 30px; font-size: 13px; }
+  .card { padding: 12px; } .reader .card { padding: 12px; }
+  .filters { grid-template-columns: 1fr; gap: 2px; } .filters .g { padding-top: 6px; }
+  .fcard:not(.open) .filters { display: none; } .fsum { display: flex; gap: 8px; align-items: center; }
+  .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 8px; } .tile .v { font-size: 16px; } .tile .k { font-size: 11px; line-height: 1.25; }
+  .tile .v small { display: none; } .vs { grid-template-columns: 1fr; } .vs .lbl { padding-top: 6px; }
+  .mbar { display: none; } .top h1 { font-size: 18px; } .top { gap: 8px 12px; }
+  .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .turns .lbl2 { display: none; } .turns .strip2 { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .tb { flex: none; }
+  .msg, .ev, .out { scroll-margin-top: 60px; }
+  input[type=search] { min-width: 140px; }
+  .msg .bdy { padding: 8px 10px; } pre.code { padding: 8px 10px; font-size: 11.5px; }
+}
+</style>
+</head>
+<body>
+<div class="viz-root">
+  <div class="top">
+    <h1>Episodes</h1>
+    <div class="seg" id="dsseg"></div>
+    <div class="hosts sub" id="hosts">loading…</div>
+    <span style="flex:1"></span>
+    <a id="mon" href="/">← live monitor</a>
+  </div>
+
+  <div class="layout" id="layout">
+    <section class="listpane">
+      <div class="strip">
+        <div class="card"><div class="vs" id="tiles"></div></div>
+        <div class="card" style="overflow-x:auto"><table id="bymode"></table></div>
+      </div>
+      <div class="card fcard" id="fcard" style="margin-bottom:12px">
+        <div class="fsum"><button id="ftoggle">Filters</button><span class="sub" id="factive"></span></div>
+        <div class="filters" id="filters"></div>
+      </div>
+      <div class="card listcard" style="padding:0 0 4px">
+        <div class="toolbar" style="padding:10px 10px 0">
+          <input type="search" id="q" placeholder="search inside the episodes (server side) — press /" autocomplete="off">
+          <select id="scope" title="where to search"><option value="all">everywhere</option><option value="model">model's turns + code</option><option value="tool">tool outputs</option><option value="ticket">ticket</option></select>
+          <select id="sort" title="sort"></select>
+          <button id="clear" title="clear all filters and search">clear</button>
+          <span class="sub" id="count"></span>
+        </div>
+        <div class="lhead"><div>id</div><div>outcome</div><div>ended by</div><div>mode</div><div>class</div><div>small model</div><div>host</div><div class="n">calls</div><div class="n">err</div><div>context (30k line)</div><div class="n">reward</div><div>ticket</div></div>
+        <div class="listbody" id="list"></div>
+      </div>
+    </section>
+    <section class="reader" id="reader"></section>
+  </div>
+</div>
+<script>
+"use strict";
+const T = new URLSearchParams(location.search).get("t") || "";
+const api = p => fetch(p + (p.includes("?") ? "&" : "?") + "t=" + encodeURIComponent(T)).then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); });
+document.getElementById("mon").href = "/?t=" + encodeURIComponent(T);
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const fmt = n => n == null ? "–" : Number(n).toLocaleString("en-US", {maximumFractionDigits: 0});
+const ktok = n => n == null ? "–" : n >= 1000 ? (n / 1000).toFixed(n >= 9950 ? 0 : 1) + "k" : String(Math.round(n));
+const dur = s => s == null ? "–" : s < 90 ? Math.round(s) + " s" : s < 5400 ? Math.round(s / 60) + " min" : (s / 3600).toFixed(1) + " h";
+const pc = (a, b) => b ? Math.round(100 * a / b) + "%" : "–";
+const ago = t => { if (!t) return "never"; const s = Date.now() / 1000 - t; return s < 90 ? Math.round(s) + " s ago" : Math.round(s / 60) + " min ago"; };
+const med = a => { const s = a.filter(x => x != null).sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : null; };
+
+const NAMES = {A1: "Overwritten MLP neurons", A3: "Wrongly scaled weights", A4: "Flipped signs", A5: "Corrupt numbers", A6: "Layers out of order",
+  A7: "Rotary reordering skipped", A8: "Shifted rows or swapped heads", A10: "Embedding rows out of place", A11: "Low-rank spike",
+  B1: "Wrong config value", B2: "Wrong stop token, template or generation setting", E1: "Healthy model, mistaken complaint", E2: "Damage that can't be undone"};
+const MODES = {expert: "base model alone, no hint", guided: "hinted from the first turn", gtakeover: "base model; hinted once it fails",
+  handoff: "an SFT v1 student starts, the base model takes over", script: "an SFT v1 student starts, WeightSmith's scripted solve() takes over"};
+const OUTCOMES = {kept: "every hidden test restored: a repair", failed_hidden: "hidden tests not restored after the edit", class_check: "failed the fault class's own check",
+  cell_timeout: "a cell ran longer than 600 s", edit_crashed: "crashed while the model worked", lost_on_save: "the fix did not survive save + reload",
+  abandoned: "a reply kept mentioning the private hint", eval_fault: "fault is in the evaluation set: skipped before the model started",
+  weak_fault: "planted fault too weak to matter: skipped", changed_a_healthy_model: "E1: the model was healthy and got changed", made_worse: "the edit made the model worse",
+  sandbox_died_in_solve: "the sandbox died during the episode", server_error: "the model server failed"};
+const END = {"own report": ["good", "the model stopped calling tools and wrote its report"], "cut off (context)": ["cut", "prompt passed the context limit: loop stopped, forced final report"],
+  "call cap": ["bad", "used all 40 calls: forced final report"], "crashed/timeout": ["warn", "ended mid-call (timeout, crash, abandoned)"],
+  "script report": ["purple", "the scripted takeover wrote the report"], "no transcript": ["line", "skipped before the model's first turn"]};
+const OUTC = o => o === "kept" ? "good" : ["eval_fault", "weak_fault"].includes(o) ? "line" : ["failed_hidden", "class_check", "changed_a_healthy_model", "made_worse", "lost_on_save"].includes(o) ? "bad" : "warn";
+const HN = {};   // host slug -> short label ("H100 #1")
+const hname = s => HN[s] || s;
+
+// ---------- state (mirrored in the URL hash, so every view is a link) ----------
+const FACETS = [
+  {k: "kept", label: "kept", get: r => r.outcome === "kept" ? "yes" : "no", order: ["yes", "no"]},
+  {k: "end", label: "ended by", get: r => r.end, order: Object.keys(END), cls: v => END[v]?.[0], tip: v => END[v]?.[1]},
+  {k: "outcome", label: "outcome", get: r => r.outcome, cls: OUTC, tip: v => OUTCOMES[v]},
+  {k: "mode", label: "mode", get: r => r.mode, tip: v => MODES[v]},
+  {k: "guide", label: "hint", get: r => r.guide || "none", order: ["none", "v1", "v2"], tip: v => ({none: "no hint", v1: "guide v1: step names, escalated to the full route after failures", v2: "guide v2: the full route from the start"}[v])},
+  {k: "cls", label: "class", get: r => r.cls, tip: v => NAMES[v], sort: (a, b) => a[0].localeCompare(b[0]) || parseInt(a.slice(1)) - parseInt(b.slice(1))},
+  {k: "key", label: "small model", get: r => r.key},
+  {k: "host", label: "machine", get: r => r.host, name: v => hname(v)},
+];
+const FLAGS = [
+  {k: "escalated", label: "hint escalated", test: r => r.escalated && r.guide === "v1"},
+  {k: "handoff", label: "hand-off", test: r => r.handoff != null},
+  {k: "student", label: "student turns", test: r => (r.authors || []).some(a => a.startsWith("ckpt"))},
+  {k: "leak", label: "leak resampled", test: r => r.leak_resamples > 0},
+  {k: "loop", label: "loop resampled", test: r => r.loop_resamples > 0},
+  {k: "errors", label: "has errors", test: r => r.errors > 0},
+  {k: "stuck", label: "stuck (same call 3×)", test: r => r.stuck},
+  {k: "transcript", label: "has a transcript", test: r => r.end !== "no transcript"},
+];
+const SORTS = {new: ["newest first", r => -r.mtime], old: ["oldest first", r => r.mtime], reward: ["reward ↓", r => -(r.reward ?? -1)],
+  turns: ["turns ↓", r => -(r.turns ?? 0)], ctx: ["context ↓", r => -(r.ctx_tokens ?? 0)], ctxa: ["context ↑", r => r.ctx_tokens ?? 1e9],
+  calls: ["calls ↓", r => -(r.calls ?? 0)], errors: ["errors ↓", r => -(r.errors ?? 0)], time: ["wall time ↓", r => -(r.total_seconds ?? 0)],
+  id: ["id", r => +r.id], hits: ["most matches", r => -(HITS?.[key(r)]?.n || 0)]};
+$("#sort").innerHTML = Object.entries(SORTS).map(([k, [l]]) => `<option value="${k}">${l}</option>`).join("");
+const key = r => r.host + "-" + r.id;
+let S = {ds: "sft3", f: {}, fl: new Set(), q: "", scope: "all", sort: "new", ep: null, turn: null};
+let IDX = null, ROWS = [], VIEW = [], HITS = null, SHOWN = 150, CUR = null, LOADING_EP = null;
+const EPC = new Map();   // episode cache
+
+function readHash() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  const f = {};
+  for (const F of FACETS) if (h.get(F.k)) f[F.k] = new Set(h.get(F.k).split(","));
+  return {ds: h.get("ds") || "sft3", f, fl: new Set((h.get("flags") || "").split(",").filter(Boolean)), q: h.get("q") || "", scope: h.get("scope") || "all",
+    sort: SORTS[h.get("sort")] ? h.get("sort") : "new", ep: h.get("ep") || null, turn: h.get("turn") ? +h.get("turn") : null};
+}
+function hashOf(s) {
+  const h = new URLSearchParams();
+  if (s.ds !== "sft3") h.set("ds", s.ds);
+  for (const F of FACETS) if (s.f[F.k]?.size) h.set(F.k, [...s.f[F.k]].join(","));
+  if (s.fl.size) h.set("flags", [...s.fl].join(","));
+  if (s.q) h.set("q", s.q); if (s.scope !== "all") h.set("scope", s.scope);
+  if (s.sort !== "new") h.set("sort", s.sort);
+  if (s.ep) h.set("ep", s.ep); if (s.ep && s.turn) h.set("turn", s.turn);
+  return "#" + h.toString().replace(/%2C/g, ",");
+}
+function setHash(push) {   // filters replace the history entry; opening or closing an episode adds one (so Back works)
+  const h = hashOf(S);
+  if (h === location.hash || (h === "#" && !location.hash)) return;
+  if (push) history.pushState(null, "", h); else history.replaceState(null, "", h);
+}
+
+// ---------- data ----------
+async function loadIndex(first) {
+  try {
+    const d = await api(`/api/eps/index?ds=${S.ds}`);
+    if (d.ds !== S.ds) return;
+    IDX = d; ROWS = d.rows;
+    for (const h of d.hosts) HN[h.slug] = h.name.split(" (")[0];
+    renderTop(); refilter(!first);
+    if (first && S.ep) openEp(S.ep, S.turn, false);
+    const waiting = d.hosts.some(h => h.ok == null);
+    clearTimeout(loadIndex.t); loadIndex.t = setTimeout(() => loadIndex(false), waiting ? 4000 : 60000);
+  } catch (e) {
+    $("#hosts").innerHTML = `<span class="st-stale">could not load the index: ${esc(e)}</span>`;
+    clearTimeout(loadIndex.t); loadIndex.t = setTimeout(() => loadIndex(first), 8000);
+  }
+}
+
+function renderTop() {
+  $("#dsseg").innerHTML = Object.entries(IDX.datasets).map(([k, v]) => `<button data-ds="${k}" class="${k === S.ds ? "on" : ""}">${esc(v.label)}</button>`).join("");
+  $$("#dsseg button").forEach(b => b.onclick = () => { if (b.dataset.ds === S.ds) return;
+    S = {ds: b.dataset.ds, f: {}, fl: new Set(), q: "", scope: "all", sort: "new", ep: null, turn: null}; HITS = null; $("#q").value = ""; ROWS = []; setHash(true); loadIndex(true); });
+  $("#hosts").innerHTML = IDX.hosts.map(h => {
+    const st = h.ok == null ? "wait" : h.ok ? "" : "bad";
+    const t = h.ok == null ? "reading…" : h.ok ? (h.n ? `${h.n} · ${ago(h.polled)}` : "none") : "not reachable";
+    return `<span title="${esc(h.name)}${h.error ? " — " + esc(h.error) : ""}${h.seconds != null ? ` · last read took ${h.seconds} s` : ""}"><i class="dot ${st}"></i>${esc(hname(h.slug))}: ${t}</span>`;
+  }).join("") + `<span>· refreshed every ${Math.round(IDX.every / 60)} min</span>`;
+}
+
+// ---------- filtering ----------
+function passes(r, skip) {
+  for (const F of FACETS) { if (F.k === skip) continue; const s = S.f[F.k]; if (s?.size && !s.has(String(F.get(r) ?? "–"))) return false; }
+  for (const k of S.fl) { if (k === skip) continue; const F = FLAGS.find(x => x.k === k); if (F && !F.test(r)) return false; }
+  if (HITS && skip !== "q" && !HITS[key(r)]) return false;
+  return true;
+}
+function refilter(keepShown) {
+  const [, f] = SORTS[S.sort];
+  VIEW = ROWS.filter(r => passes(r)).sort((a, b) => f(a) - f(b) || b.mtime - a.mtime);
+  if (!keepShown) SHOWN = 150;
+  renderFilters(); renderSummary(); renderList();
+  if (S.ep) renderNav();
+}
+function renderFilters() {
+  let html = "";
+  for (const F of FACETS) {
+    const c = {}; for (const r of ROWS) if (passes(r, F.k)) { const v = String(F.get(r) ?? "–"); c[v] = (c[v] || 0) + 1; }
+    const all = new Set(ROWS.map(r => String(F.get(r) ?? "–")));
+    let vals = [...all];
+    if (F.order) vals.sort((a, b) => (F.order.indexOf(a) + 1 || 99) - (F.order.indexOf(b) + 1 || 99));
+    else if (F.sort) vals.sort(F.sort); else vals.sort((a, b) => (c[b] || 0) - (c[a] || 0) || a.localeCompare(b));
+    if (vals.length < 2 && !S.f[F.k]?.size) continue;
+    html += `<div class="g">${F.label}</div><div class="chips">${vals.map(v => `<span class="chip${S.f[F.k]?.has(v) ? " on" : ""}${c[v] ? "" : " zero"}" data-f="${F.k}" data-v="${esc(v)}" title="${esc(F.tip?.(v) || "")}">${esc(F.name ? F.name(v) : v)}<span class="c">${c[v] || 0}</span></span>`).join("")}</div>`;
+  }
+  const fc = {}; for (const F of FLAGS) fc[F.k] = ROWS.filter(r => passes(r, F.k) && F.test(r)).length;
+  html += `<div class="g">has</div><div class="chips">${FLAGS.filter(F => fc[F.k] || S.fl.has(F.k)).map(F => `<span class="chip${S.fl.has(F.k) ? " on" : ""}" data-fl="${F.k}">${F.label}<span class="c">${fc[F.k]}</span></span>`).join("")}</div>`;
+  $("#filters").innerHTML = html;
+  $$("#filters .chip").forEach(ch => ch.onclick = () => {
+    if (ch.dataset.fl) { S.fl.has(ch.dataset.fl) ? S.fl.delete(ch.dataset.fl) : S.fl.add(ch.dataset.fl); }
+    else { const s = S.f[ch.dataset.f] = S.f[ch.dataset.f] || new Set(); s.has(ch.dataset.v) ? s.delete(ch.dataset.v) : s.add(ch.dataset.v); }
+    setHash(false); refilter();
+  });
+  const act = FACETS.filter(F => S.f[F.k]?.size).map(F => [...S.f[F.k]].map(v => F.name ? F.name(v) : v).join("/")).concat([...S.fl]).concat(S.q ? [`“${S.q}”`] : []);
+  $("#factive").textContent = act.length ? act.join(" · ") : "none";
+}
+
+function stats(rs) {
+  const att = rs.filter(r => r.end !== "no transcript"), n = att.length;
+  const c = k => att.filter(r => r.end === k).length;
+  return {all: rs.length, n, kept: att.filter(r => r.outcome === "kept").length, cut: c("cut off (context)"), cap: c("call cap"), own: c("own report"),
+    crash: c("crashed/timeout"), calls: med(att.map(r => r.calls)), ctx: med(att.map(r => r.ctx_tokens))};
+}
+function renderSummary() {
+  const A = stats(ROWS), F = stats(VIEW), filtered = VIEW.length !== ROWS.length;
+  const tiles = s => [[`${fmt(s.n)}<small> / ${fmt(s.all)}</small>`, "attempts / episodes", "attempts = episodes where the model took at least one turn"],
+    [`${pc(s.kept, s.n)}<small> ${fmt(s.kept)}</small>`, "kept (repaired)"], [`${pc(s.cut, s.n)}<small> ${fmt(s.cut)}</small>`, "cut off (context)"],
+    [`${pc(s.cap, s.n)}<small> ${fmt(s.cap)}</small>`, "call cap"], [`${pc(s.own, s.n)}`, "own report"], [`${pc(s.crash, s.n)}`, "crashed / timeout"],
+    [s.calls ?? "–", "median calls"], [ktok(s.ctx), "median context"]]
+    .map(([v, k, t]) => `<div class="tile" title="${t || ""}"><div class="v">${v}</div><div class="k">${k}</div></div>`).join("");
+  $("#tiles").innerHTML = `<div class="lbl">all</div><div class="tiles">${tiles(A)}</div>` + (filtered ? `<div class="lbl" style="color:var(--series-1)">filter</div><div class="tiles">${tiles(F)}</div>` : "");
+  const modes = [...new Set(ROWS.map(r => r.mode))].sort((a, b) => ["expert", "guided", "gtakeover", "handoff", "script"].indexOf(a) - ["expert", "guided", "gtakeover", "handoff", "script"].indexOf(b));
+  const cell = (rs) => { const s = stats(rs); return `<td class="n">${s.n}</td><td class="n">${pc(s.kept, s.n)}<span class="mbar"><i style="width:${s.n ? 100 * s.kept / s.n : 0}%"></i></span></td><td class="n">${pc(s.cut, s.n)}<span class="mbar cut"><i style="width:${s.n ? 100 * s.cut / s.n : 0}%"></i></span></td>`; };
+  $("#bymode").innerHTML = `<tr><th>mode</th><th class="n">attempts</th><th class="n">kept</th><th class="n">cut off</th>${filtered ? '<th class="n" style="color:var(--series-1)">in filter</th><th class="n" style="color:var(--series-1)">kept</th><th class="n" style="color:var(--series-1)">cut off</th>' : ""}</tr>` +
+    modes.map(m => `<tr><td title="${esc(MODES[m] || "")}">${esc(m)}</td>${cell(ROWS.filter(r => r.mode === m))}${filtered ? cell(VIEW.filter(r => r.mode === m)) : ""}</tr>`).join("");
+}
+
+function hl(s, q) {   // escape s, marking q
+  if (!q) return esc(s);
+  const low = s.toLowerCase(), ql = q.toLowerCase(); let out = "", i = 0, j;
+  while ((j = low.indexOf(ql, i)) >= 0) { out += esc(s.slice(i, j)) + "<mark>" + esc(s.slice(j, j + q.length)) + "</mark>"; i = j + q.length; }
+  return out + esc(s.slice(i));
+}
+function ctxBar(r) {
+  const lim = IDX?.datasets[S.ds]?.ctx_limit || 30000, max = lim * 1.4, v = r.ctx_tokens || 0;
+  return `<div class="ctxb${v > lim ? " over" : ""}" title="${fmt(v)} tokens at the end (limit ${fmt(lim)})"><i style="width:${Math.min(100, 100 * v / max)}%"></i><b style="left:${100 * lim / max}%"></b></div>`;
+}
+function rowHTML(r) {
+  const [ec] = END[r.end] || ["line"], h = HITS?.[key(r)];
+  const sn = (h?.snip || "").replace(/\s+/g, " "), sj = sn.toLowerCase().indexOf(S.q.toLowerCase());
+  const tk = h ? `<b>${h.n}×</b> ${sj > 30 ? "…" : ""}${hl(sj > 30 ? sn.slice(sj - 30) : sn, S.q)}` : esc((r.ticket || "").replace(/\s+/g, " "));
+  const meta = `${esc(r.mode || "")} · ${esc(r.cls || "")} · ${esc(r.key || "")} · ${esc(hname(r.host))} · ${r.calls ?? 0} calls${r.errors ? ` · ${r.errors} err` : ""}`;
+  return `<a class="row${CUR === key(r) ? " cur" : ""}" href="${hashOf({...S, ep: key(r), turn: null})}" data-k="${key(r)}">
+    <div class="c-id mono">${esc(r.id)}</div><div><span class="bd ${OUTC(r.outcome)}">${esc(r.outcome || "?")}</span></div><div><span class="bd ${ec}">${esc(r.end)}</span></div>
+    <div title="${esc(MODES[r.mode] || "")}">${esc(r.mode || "")}${r.guide ? ` <span class="sub">${r.guide}</span>` : ""}</div><div title="${esc(NAMES[r.cls] || "")}">${esc(r.cls || "")}</div>
+    <div class="mono" style="font-size:11.5px;overflow:hidden;text-overflow:ellipsis">${esc(r.key || "")}</div><div class="sub">${esc((hname(r.host).match(/#\d+/) || [r.host])[0])}</div>
+    <div class="n">${r.calls ?? "–"}</div><div class="n">${r.errors || ""}</div><div class="c-ctx">${ctxBar(r)}</div><div class="n c-rw">${r.reward == null ? "–" : (+r.reward).toFixed(2)}</div>
+    <div class="tk">${tk}</div>
+    <div class="c-ob"><span class="bd ${OUTC(r.outcome)}">${esc(r.outcome || "?")}</span><span class="bd ${ec}">${esc(r.end)}</span></div><div class="c-meta">${meta}</div></a>`;
+}
+function renderList() {
+  $("#count").textContent = !IDX ? "" : `${fmt(VIEW.length)} of ${fmt(ROWS.length)}${HITS ? " matching" : ""}`;
+  if (!IDX) return;
+  const waiting = IDX.hosts.some(h => h.ok == null);
+  if (!VIEW.length) { $("#list").innerHTML = `<div class="empty">${waiting && !ROWS.length ? "reading the episodes on each machine (the first read takes up to a minute)…" : "no episode matches these filters"}</div>`; return; }
+  if (CUR) { const i = VIEW.findIndex(r => key(r) === CUR); if (i >= SHOWN) SHOWN = i + 50; }
+  $("#list").innerHTML = VIEW.slice(0, SHOWN).map(rowHTML).join("") + (VIEW.length > SHOWN ? `<div class="more"><button id="moreb">show ${Math.min(200, VIEW.length - SHOWN)} more (${fmt(VIEW.length - SHOWN)} left)</button></div>` : "");
+  const mb = $("#moreb"); if (mb) { mb.onclick = () => { SHOWN += 200; renderList(); };
+    new IntersectionObserver((es, o) => { if (es[0].isIntersecting) { o.disconnect(); SHOWN += 200; renderList(); } }, {root: $("#layout").classList.contains("ep") && innerWidth >= 1180 ? $("#list") : null, rootMargin: "300px"}).observe(mb); }
+}
+$("#list").addEventListener("click", e => {
+  const a = e.target.closest("a.row"); if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  e.preventDefault(); openEp(a.dataset.k, null, true);
+});
+
+// ---------- search (server side, all machines) ----------
+let qTimer = null, qSeq = 0;
+function runSearch() {
+  const q = $("#q").value.trim(); S.q = q; S.scope = $("#scope").value;
+  if (!q) { HITS = null; if (S.sort === "hits") S.sort = "new"; $("#sort").value = S.sort; setHash(false); refilter(); return; }
+  if (q.length < 2) return;
+  const my = ++qSeq; $("#count").textContent = "searching on every machine…";
+  api(`/api/eps/search?ds=${S.ds}&q=${encodeURIComponent(q)}&scope=${S.scope}`).then(d => {
+    if (my !== qSeq) return;
+    HITS = {}; for (const [h, hs] of Object.entries(d.hits || {})) for (const [i, v] of Object.entries(hs)) HITS[h + "-" + i] = v;
+    if (S.sort === "new") S.sort = "hits"; $("#sort").value = S.sort;
+    setHash(false); refilter();
+    const er = Object.keys(d.errors || {}); if (er.length) $("#count").textContent += ` · not searched: ${er.map(hname).join(", ")}`;
+    if (S.ep) renderEpBody();
+  }).catch(e => { if (my === qSeq) $("#count").textContent = "search failed: " + e; });
+}
+$("#q").oninput = () => { clearTimeout(qTimer); qTimer = setTimeout(runSearch, 450); };
+$("#q").onkeydown = e => { if (e.key === "Enter") { clearTimeout(qTimer); runSearch(); } };
+$("#scope").onchange = () => { if ($("#q").value.trim()) runSearch(); };
+$("#sort").onchange = () => { S.sort = $("#sort").value; setHash(false); refilter(); };
+$("#clear").onclick = () => { S.f = {}; S.fl = new Set(); S.q = ""; HITS = null; $("#q").value = ""; S.sort = "new"; $("#sort").value = "new"; setHash(false); refilter(); };
+$("#ftoggle").onclick = () => $("#fcard").classList.toggle("open");
+
+// ---------- episode reader ----------
+function closeEp(push) {
+  S.ep = null; S.turn = null; CUR = null; $("#layout").classList.remove("ep"); $("#reader").innerHTML = "";
+  if (push !== false) setHash(true); renderList();
+  if (closeEp.y != null) window.scrollTo(0, closeEp.y);
+}
+function renderNav() {
+  const i = VIEW.findIndex(r => key(r) === CUR);
+  const n = $("#navpos"); if (!n) return;
+  n.textContent = i >= 0 ? `${i + 1} of ${fmt(VIEW.length)} in this filter` : "not in the current filter";
+  $("#prevb").disabled = i <= 0; $("#nextb").disabled = i < 0 || i >= VIEW.length - 1;
+}
+function step(d) {
+  const i = VIEW.findIndex(r => key(r) === CUR); const r = VIEW[i + d];
+  if (i >= 0 && r) openEp(key(r), null, true);
+}
+async function fetchEp(k) {
+  if (EPC.has(k)) return EPC.get(k);
+  const [h, i] = k.split("-");
+  const p = api(`/api/eps/one?ds=${S.ds}&host=${encodeURIComponent(h)}&id=${encodeURIComponent(i)}`).then(d => { if (d.error) throw new Error(d.error); return d; });
+  EPC.set(k, p); p.catch(() => EPC.delete(k));
+  if (EPC.size > 40) EPC.delete(EPC.keys().next().value);
+  return p;
+}
+async function openEp(k, turn, push) {
+  if (!$("#layout").classList.contains("ep")) closeEp.y = window.scrollY;
+  S.ep = k; S.turn = turn; CUR = k; setHash(push);
+  $("#layout").classList.add("ep");
+  $$("#list .row.cur").forEach(x => x.classList.remove("cur"));
+  if (!$(`#list .row[data-k="${k}"]`)) renderList();
+  const row = $(`#list .row[data-k="${k}"]`);
+  if (row) { row.classList.add("cur"); if (innerWidth >= 1180) { const L = $("#list"); L.scrollTop = Math.max(0, row.offsetTop - L.offsetTop - L.clientHeight / 3); } }
+  const r = ROWS.find(x => key(x) === k);
+  $("#reader").innerHTML = `<div class="card"><div class="nav"><button onclick="closeEp()">← list</button></div><div class="sub">loading ${esc(k)}…</div></div>`;
+  LOADING_EP = k;
+  try {
+    const d = await fetchEp(k);
+    if (LOADING_EP !== k) return;
+    renderEp(r, d, turn);
+    const i = VIEW.findIndex(x => key(x) === k); if (VIEW[i + 1]) fetchEp(key(VIEW[i + 1])).catch(() => {});   // prefetch the next one
+  } catch (e) {
+    if (LOADING_EP === k) $("#reader").innerHTML = `<div class="card"><div class="nav"><button onclick="closeEp()">← list</button></div><div class="note">could not load ${esc(k)}: ${esc(e)}</div></div>`;
+  }
+}
+
+const ERR = /^(Traceback \(most recent call last\)|\w*(Error|Exception)(: |$))/m;
+const isErr = o => String(o ?? "").startsWith("error:") || ERR.test(String(o ?? ""));
+const norm = c => String(c || "").trim().split("\n").filter(l => l.trim()).map(l => l.trimEnd()).join("\n");
+function argsOf(c) { let a = c.function?.arguments ?? c.arguments; if (typeof a === "string") { try { a = JSON.parse(a); } catch { return {code: a, raw: true}; } } return a || {}; }
+const msgChars = m => (typeof m.content === "string" ? m.content.length : JSON.stringify(m.content || "").length) + (m.tool_calls || []).reduce((a, c) => a + JSON.stringify(c.function?.arguments ?? "").length, 0);
+
+const PYKW = "and|as|assert|async|await|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|nonlocal|not|or|pass|raise|return|try|while|with|yield|None|True|False";
+const PY = new RegExp(`(#[^\\n]*)|((?:\\b[rRbBfFuU]{1,2})?(?:"""[\\s\\S]*?"""|'''[\\s\\S]*?'''|"(?:\\\\.|[^"\\\\\\n])*"|'(?:\\\\.|[^'\\\\\\n])*'))|\\b(${PYKW})\\b|\\b(\\d+(?:\\.\\d*)?(?:[eE][+-]?\\d+)?|0x[0-9a-fA-F]+)\\b|\\b([A-Za-z_]\\w*)(?=\\()`, "g");
+function py(code) {
+  if (code.length > 60000) return esc(code);
+  let out = "", i = 0, m; PY.lastIndex = 0;
+  while ((m = PY.exec(code))) {
+    out += esc(code.slice(i, m.index));
+    const c = m[1] ? "cm" : m[2] ? "s" : m[3] ? "k" : m[4] ? "nm" : "f";
+    out += `<span class="${c}">${esc(m[0])}</span>`; i = PY.lastIndex;
+  }
+  return out + esc(code.slice(i));
+}
+function mdl(s) {   // light markdown for the model's prose: headings, bold, inline code
+  return esc(s).replace(/^(#{1,4}) +(.*)\n?/gm, (_, a, t) => `<span class="mdh mdh${a.length}">${t}</span>`)
+    .replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>").replace(/`([^`\n]+)`/g, "<code>$1</code>");
+}
+function outHTML(o) {   // a tool output: tracebacks red, "[output cut: N characters]" marked
+  return esc(o).split("\n").map(l => /^(Traceback \(most recent call last\)|\w*(Error|Exception)(: |$)|error:)/.test(l) ? `<span class="tbk">${l}</span>`
+    : /^\[runs used: /.test(l) ? `<span class="runs">${l}</span>` : l.replace(/\[output cut: [^\]]*\]/g, x => `<span class="cutm">${x}</span>`)).join("\n");
+}
+function whoOf(a, pol) {
+  if (!a) return null;
+  if (a === pol) return ["blue", "base model", "base"];
+  if (/^ckpt-/.test(a)) return ["purple", `SFT v1 student ${a}`, "student"];
+  if (a === "script") return ["purple", "script solve()", "script"];
+  if (a === "script-masked") return ["purple", "script solve() · masked", "script"];
+  return ["line", a, ""];
+}
+
+let EPV = null;   // the episode being shown, parsed
+function renderEp(r, d, turn) {
+  const e = d.episode, md = e.metadata || {}, msgs = e.messages || [], plan = e.plan || {}, g = e.guide, ho = e.handoff || {}, b = e.behaviour || {};
+  r = r || {id: d.id, host: d.host};
+  const pol = md.policy || "qwen4-35b-a3b", lim = IDX?.datasets[S.ds]?.ctx_limit || 30000;
+  const end = r.end || "–", [ec, et] = END[end] || ["line", ""];
+  const asst = []; msgs.forEach((m, i) => m.role === "assistant" && asst.push(i));
+  const oot = msgs.findIndex(m => m.role === "user" && /You are out of turns/.test(m.content || ""));
+  // context estimate per message: characters, scaled so the end equals the reported ctx_tokens (else chars / 2.5)
+  // with exact counts from the server (d.tok: the policy's tokenizer) the context line uses tokens, plus ~10 per message for the chat template
+  const TK = d.tok || null, tkOf = i => TK ? (TK.text[i] || 0) + (TK.code[i] || []).reduce((a, x) => a + x, 0) : null;
+  let cum = TK ? Math.round(JSON.stringify(e.tools || []).length / 3.2) : JSON.stringify(e.tools || []).length;
+  const cums = msgs.map((m, i) => cum += TK ? tkOf(i) + 10 : msgChars(m) + 12);
+  const ratio = TK ? 1 : md.ctx_tokens && cum ? md.ctx_tokens / cum : 1 / 2.5;
+  EPV = {e, md, msgs, asst, oot, cums, ratio, pol, lim, r, g, ho, end, TK};
+  const ttl = asst.length;
+  const handT = ho.turn, hintT = g?.used ? g.from_turn : null, escT = g?.used && g.escalated_at != null && g.escalated_at !== g.from_turn ? g.escalated_at : null;
+  const F = (k, v, sm) => `<div class="fact"><div class="k">${k}</div><div class="v">${v}${sm ? ` <small>${sm}</small>` : ""}</div></div>`;
+  const sec = md.seconds || {}, tot = Object.values(sec).reduce((a, x) => a + x, 0) || 1;
+  const PH = {plant: "var(--text-secondary)", case: "var(--grid)", score_faulty: "var(--warning)", solve: "var(--series-1)", score_edited: "var(--good)"};
+  const phases = `<div class="phase" title="${esc(Object.entries(sec).map(([k, v]) => `${k} ${dur(v)}`).join(" · "))}">${Object.entries(sec).map(([k, v]) => `<i style="width:${100 * v / tot}%;background:${PH[k] || "var(--series-2)"}"></i>`).join("")}</div>`;
+  const studs = [...new Set(Object.values(e.authors || {}).filter(a => a !== pol))];
+  const hint = !g ? "none" : !g.used ? `not used${g.gave_up ? ": " + esc(g.gave_up) : ""}` :
+    `${g.version ? "v" + g.version : "v1"} · from turn ${g.from_turn + 1}`;
+  const hintSm = g?.used ? `${g.steps} steps${g.escalated_at != null ? (g.escalated_at === g.from_turn ? " · full route at once" : ` · escalated at turn ${g.escalated_at + 1}`) : " · never escalated"}` : "";
+  const gate = ["faulty", "edited"].some(k => md[k]) ? (() => {
+    const ms = [...new Set([...Object.keys(md.faulty || {}), ...Object.keys(md.edited || {})])];
+    const v = x => x == null ? "–" : typeof x === "number" ? (Math.abs(x) < 100 ? x.toFixed(3) : fmt(x)) : esc(x);
+    const dl = x => x == null ? "" : `<span class="sub">${x > 0 ? "+" : ""}${(+x).toFixed(1)}</span>`;
+    return `<h3>Hidden tests: faulty vs edited model <span class="sub" style="font-weight:400">· gate ${esc(md.gate || "–")} · Δ in points (loss: %)</span></h3><div style="overflow-x:auto"><table class="gate"><tr><th>test</th><th class="n">original</th><th class="n">faulty</th><th class="n">Δ</th><th class="n">edited</th><th class="n">Δ</th><th>restored</th></tr>${ms.map(k => {
+      const f = (md.faulty || {})[k] || {}, ed = (md.edited || {})[k];
+      return `<tr><td class="mono">${esc(k)}</td><td class="n">${v(f.original ?? ed?.original)}</td><td class="n">${v(f.model)}</td><td class="n">${dl(f.delta)}</td><td class="n">${ed ? v(ed.model) : "–"}</td><td class="n">${ed ? dl(ed.delta) : ""}</td>
+        <td class="${ed ? (ed.ok ? "ok" : "no") : ""}">${ed ? (ed.ok ? "✓ yes" : ed.not_worse ? "✕ no (not worse)" : "✕ no") : "<span class=sub>not scored</span>"}</td></tr>`; }).join("")}</table></div>`;
+  })() : "";
+  const leaks = (e.leaks || []).length ? `<details style="margin-top:8px"><summary class="sub">${e.leaks.length} discarded ${e.leaks.length > 1 ? "replies" : "reply"} that mentioned the private hint (resampled; not in the transcript)</summary>${e.leaks.map(x => `<div class="note mono" style="white-space:pre-wrap;border-color:var(--series-1)">${esc(x)}</div>`).join("")}</details>` : "";
+  const lint = (md.lint || []).length ? `<details style="margin-top:6px"><summary class="sub">${md.lint.length} lint note${md.lint.length > 1 ? "s" : ""}</summary><ul class="sub" style="margin:4px 0">${md.lint.map(x => `<li>${esc(x)}</li>`).join("")}</ul></details>` : "";
+  const reason = md.reason ? `<div class="note"><b>reason:</b> <span class="mono" style="white-space:pre-wrap">${esc(String(md.reason).slice(-900))}</span></div>` : "";
+  $("#reader").innerHTML = `<div class="card">
+    <div class="nav"><button onclick="closeEp()" title="Esc">← list</button><button id="prevb" onclick="step(-1)" title="k / ←">‹ prev</button><button id="nextb" onclick="step(1)" title="j / →">next ›</button>
+      <span class="sub" id="navpos"></span><span class="sp"></span><button id="copyb" title="copy a link to this episode (includes the token)">copy link</button></div>
+    <div class="title"><h2 class="mono">#${esc(d.id)}</h2><span class="bd ${OUTC(md.outcome)}" title="${esc(OUTCOMES[md.outcome] || "")}">${esc(md.outcome || "?")}</span>
+      <span class="bd ${ec}" title="${esc(et)}">${esc(end)}</span>${md.reward != null ? `<span class="bd line">reward ${(+md.reward).toFixed(2)}</span>` : ""}
+      ${b.stuck ? '<span class="bd warn">stuck</span>' : ""}${studs.length ? studs.map(a => `<span class="bd purple">${esc(whoOf(a, pol)[1])}</span>`).join("") : ""}</div>
+    <div class="sub" style="margin-top:4px">${esc(hname(d.host))} · ${esc(IDX?.datasets[S.ds]?.label || S.ds)} · <b>${esc(plan.mode || "?")}</b> <span title="${esc(MODES[plan.mode] || "")}">(${esc(MODES[plan.mode] || "")})</span> ·
+      ${esc(md.cls || "")} ${esc(NAMES[md.cls] || "")} · ${esc(md.key || "")} · seed ${esc(md.seed ?? "–")} · written ${d.mtime ? new Date(d.mtime * 1000).toLocaleString() : "–"}</div>
+    <div class="facts">
+      ${F("reward", md.reward == null ? "–" : (+md.reward).toFixed(2), esc(md.outcome || ""))}
+      ${F("turns · calls", `${md.turns ?? "–"} · ${b.calls ?? "–"}`, `${ttl} assistant msgs`)}
+      ${F("context at the end", fmt(md.ctx_tokens), `of ${ktok(lim)} limit`)}
+      ${F("generated", fmt(md.gen_tokens), "tokens")}
+      ${F("wall time", dur(md.total_seconds), `LLM ${dur(md.llm_seconds)}`) .replace("</div></div>", phases + "</div></div>")}
+      ${F("hint (guide)", hint, hintSm)}
+      ${F("hand-off", handT == null ? "none" : `turn ${handT + 1}`, handT == null ? "" : ho.after_failures ? `after ${ho.after_failures} failed call${ho.after_failures === 1 ? "" : "s"} in a row` : "its scheduled turn, no failures")}
+      ${F("plan", `k ${plan.k ?? "–"} · latest ${plan.latest ?? "–"}`, plan.student ? "student " + esc(plan.student) : "")}
+      ${F("resamples", `leak ${e.leak_resamples || 0} · loop ${e.loop_resamples || 0}`, "replies drawn again")}
+      ${F("errors", `${b.errors ?? 0}`, b.first_error ? `first at call ${b.first_error} · streak ${b.error_streak}` : "")}
+      ${F("repeats", `${b.repeats ?? 0} · near ${b.near_repeats ?? 0}`, `longest run ${b.repeat_streak ?? "–"}`)}
+      ${F("recoveries", `${b.recoveries ?? 0}`, `err→err ${b.error_then_error ?? 0} of ${b.errors_followed ?? 0}`)}
+      ${F("model runs", fmt(md.runs), md.retries ? `${md.retries} retries` : "")}
+      ${F("ended", `${b.cap_hit ? "call cap" : md.forced_report ? "forced report" : b.final_report ? "own report" : "no report"}`, md.forced_report ? "the model was told to stop" : "")}
+    </div>
+    ${faultCard(d.truth, e)}
+    ${reason}${gate}${leaks}${lint}
+    <div class="spark" id="spark"></div>
+    <div class="legend"><span><i style="background:var(--series-1)"></i>≈ context tokens</span><span><i style="background:var(--series-2)"></i>${ktok(lim)} limit</span><span><i style="background:var(--critical)"></i>error output</span>
+      <span><i style="background:var(--series-3)"></i>hand-off</span><span><i style="background:var(--series-1);opacity:.5"></i>hint on</span>${TK ? `<span title="each message counted with the policy's tokenizer, + ~10 tokens per message for the chat template">tokens: exact counts · click to jump</span>` : `<span title="characters × ${ratio.toFixed(3)} tokens/char${md.ctx_tokens ? ", scaled so the last point is the episode's reported ctx_tokens" : " (chars / 2.5)"}">≈ = characters × ${ratio.toFixed(2)} · click to jump</span>`}</div>
+    <div class="turns" id="turns"></div>
+    <div class="tl" id="tl"></div>
+    <div class="kb"><kbd>j</kbd>/<kbd>k</kbd> next/prev episode · <kbd>n</kbd>/<kbd>p</kbd> next/prev turn · <kbd>e</kbd> expand/collapse outputs · <kbd>Esc</kbd> back to the list · <kbd>/</kbd> search</div>
+  </div>`;
+  $("#copyb").onclick = () => { navigator.clipboard?.writeText(location.href).then(() => { $("#copyb").textContent = "copied"; setTimeout(() => $("#copyb").textContent = "copy link", 1200); }); };
+  renderNav(); sparkline(); renderEpBody();
+  const target = turn ? $(`#turn-${turn}`) : HITS?.[CUR]?.msg != null ? $(`#m${HITS[CUR].msg}`) : null;
+  if (target) jumpTo(target, false); else if (innerWidth < 1180) window.scrollTo(0, 0); else $("#reader").scrollIntoView({block: "start"});
+}
+
+const ist = t => new Date(t * 1000).toLocaleString("en-IN", {timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true}).replace(/\b(am|pm)\b/, x => x === "am" ? "a.m." : "p.m.") + " IST";
+function fv(v) {   // a spec value, compact: lists of numbers joined, long lists shortened, nested values as JSON
+  if (v == null) return "–";
+  if (Array.isArray(v)) {
+    const flat = v.every(x => x == null || typeof x !== "object");
+    if (flat) return esc(v.length > 60 ? v.slice(0, 60).join(", ") + ` … (+${v.length - 60})` : v.join(", ")) || "[]";
+    return v.map(x => `<div>${fv(x)}</div>`).join("");
+  }
+  if (typeof v === "object") return esc(JSON.stringify(v).replace(/,"/g, ', "').replace(/":/g, '": '));
+  return esc(String(v));
+}
+const kvHTML = o => o && typeof o === "object" && !Array.isArray(o) && Object.keys(o).length
+  ? `<div class="kv">${Object.entries(o).map(([k, v]) => `<div class="kk">${esc(k)}</div><div class="vv">${fv(v)}</div>`).join("")}</div>`
+  : `<div class="vv mono">${fv(o)}</div>`;
+function faultCard(t, e) {
+  // the planted fault and WeightSmith's route, from the episode file (saved at planting) or its sidecar (spec replayed on the CPU)
+  t = t || {};
+  const md = e.metadata || {}, g = e.guide, mode = e.plan?.mode, guided = mode === "guided" || mode === "gtakeover";
+  const cls = t.cls || md.cls, name = t.name || NAMES[cls] || "", since = t.recorded_from ? ist(t.recorded_from) : "24 Dec";
+  const src = t.source === "plant" ? `<span class="bd good" title="saved by gen_recovery.py when the fault was planted">recorded at planting</span>`
+    : t.source === "replay" ? `<span class="bd line" title="re-drawn on the CPU from (class, model, seed) with WeightSmith's own spec(): the same draw as at planting; plant()'s own output is not replayed">spec replayed from class · model · seed</span>` : "";
+  let planted;
+  if (t.spec != null || t.private != null) {
+    planted = (t.spec != null ? `<div class="sub" style="margin:2px 0 3px">fault spec (the parameters plant() was given)</div>${kvHTML(t.spec)}` : "")
+      + (t.private != null && (typeof t.private !== "object" || Object.keys(t.private).length) ? `<div class="sub" style="margin:8px 0 3px">what plant() returned${t.private_source === "backfill" ? " <span class=\"bd line\" title=\"the fault was planted again later on a spare GPU; its files hashed to this episode's fault id\">re-planted afterwards</span>" : ""}</div>${kvHTML(t.private)}` : "")
+      + (t.source === "replay" && t.private == null ? `<div class="sub" style="margin-top:6px">plant()'s own output (e.g. the exact entries changed) is recorded only for episodes from ${esc(since)} on.</div>` : "");
+  } else planted = `<div class="note">No fault details for this episode${t.error ? ` (${esc(t.error)})` : ""}: they are recorded for episodes from ${esc(since)} on. The class description above is all there is.</div>`;
+  const R = t.route, steps = R?.steps || [];
+  let route;
+  if (steps.length) {
+    const hintNote = g?.used
+      ? `hint on from turn ${g.from_turn + 1} (guide ${g.version ? "v" + g.version : "v1"}): ${g.version >= 2 || g.escalated_at === g.from_turn ? `all ${g.steps} steps, with their text (numbers replaced by N), were added to every prompt from that turn on` : `step names only from that turn${g.escalated_at != null ? `, the full text from turn ${g.escalated_at + 1}` : ", never escalated"}`}; the model was told to skip the steps it had already done${g.steps !== steps.length ? ` · <span class="bd warn">guide says ${g.steps} steps, route has ${steps.length}</span>` : ""}`
+      : g ? `the hint was not used${g.gave_up ? `: ${esc(g.gave_up)}` : ""}` : guided ? "the episode ended before the hint was switched on" : `this was a <b>${esc(mode || "?")}</b> episode: the model never saw this route`;
+    const bf = t.route_source === "backfill" ? `<div class="sub" style="margin-bottom:4px"><span class="bd line" title="solve() was run again after the episode on a spare GPU, on the same faulty model (fault id matched) and the same ticket; on the episodes that saved their route at generation time the re-run gave the identical route">route re-run afterwards${t.route_made ? " · " + esc(String(t.route_made).slice(0, 16)) : ""}</span> the same code path as the hint; checked identical on episodes that saved their own</div>` : "";
+    route = bf + (hintNote ? `<div class="note" style="border-color:var(--series-1)">${hintNote}</div>` : "") + `<ol class="route">${steps.map((x, j) => `
+      <li class="${g?.used && j === 0 ? "at" : ""}"><b>${esc(x.tag)}</b>${g?.used && j === 0 ? ` <span class="bd blue">hint started here · turn ${g.from_turn + 1}</span>` : ""}
+        ${x.say ? `<div class="say">${mdl(x.say)}</div>` : ""}
+        ${x.hint_say != null && (x.hint_say !== x.say || x.hint_tag !== x.tag) ? `<div class="hintas">as hinted: <b>${esc(x.hint_tag)}</b>${x.hint_say ? ": " + esc(x.hint_say) : ""}</div>` : ""}
+        ${x.code ? `<details class="code"><summary>solve()'s code for this step</summary><pre class="code">${py(x.code)}</pre></details>` : ""}</li>`).join("")}</ol>`
+      + (R.skipped_turns ? `<div class="sub" style="margin-top:4px">${R.skipped_turns} of solve()'s turns were left out of the route (its planted slips, their fixes, masked wrong turns, reloads, repeated step names).</div>` : "")
+      + (R.gave_up ? `<div class="note">solve() gave up: ${esc(R.gave_up)}</div>` : "");
+  } else if (guided) route = `<div class="note">Route not recorded for this episode: WeightSmith's solve() route is saved for episodes from ${esc(since)} on${g ? ` (this one had a ${g.steps}-step hint${g.used ? ` from turn ${g.from_turn + 1}` : ", not used"})` : ""}.</div>`;
+  else route = `<div class="sub">No route: solve() runs only for guided and gtakeover episodes; this is a <b>${esc(mode || "?")}</b> episode.</div>`;
+  return `<details class="fault" open><summary><b>Fault (hidden from the model)</b><span class="bd purple">${esc(cls || "?")}</span>${esc(name)}${src}</summary><div class="fb">
+    <h4>Class</h4><div><b>${esc(cls || "?")} · ${esc(name)}</b>${t.doc ? ` <span class="sub">— ${esc(String(t.doc).replace(/^[A-Z]\d*:\s*/, ""))}</span>` : ""}</div>
+    <div class="sub" style="margin-top:2px">model ${esc(t.key || md.key || "–")} · seed ${esc(t.seed ?? md.seed ?? "–")}${t.fault_id || md.fault_id ? ` · fault id <span class="mono">${esc(t.fault_id || md.fault_id)}</span>` : ""}</div>
+    <h4>What was planted</h4>${planted}
+    <h4>Intended fix (WeightSmith's solve() route)</h4>${route}
+  </div></details>`;
+}
+
+function renderEpBody() {
+  if (!EPV) return;
+  const {e, md, msgs, asst, oot, cums, ratio, pol, lim, g, ho, TK} = EPV;
+  const T = n => n == null ? "" : ` · <b>${fmt(n)} tok</b>`;
+  const trained = new Set(e.train_on_message_indices || []), authors = e.authors || {};
+  const outs = {}; msgs.forEach((m, i) => { if (m.role === "tool" && m.tool_call_id) outs[m.tool_call_id] = i; });
+  const used = new Set();
+  const handT = ho.turn, hintT = g?.used ? g.from_turn : null, escT = g?.used && g.escalated_at != null && g.escalated_at !== g.from_turn ? g.escalated_at : null;
+  const mode = e.plan?.mode;
+  let call = 0, prev = null, html = "", strip = "";
+  const tok = i => ktok(cums[i] * ratio);
+  msgs.forEach((m, i) => {
+    if (m.role === "system") { html += `<details class="msg" id="m${i}"><summary><b>system prompt</b> the repair instructions (the same in every episode) · ${fmt(m.content?.length)} chars</summary><div class="bdy">${esc(m.content)}</div></details>`; return; }
+    if (m.role === "user" && i === oot) {
+      const cap = asst.filter(j => j < i && msgs[j].tool_calls?.length).length >= 40;
+      html += `<div class="ev ${cap ? "cap" : "cut"}" id="m${i}"><span><b>${cap ? "40-call cap reached" : `context passed ${ktok(lim)} tokens (≈${tok(i - 1)})`}</b> · the loop stopped and the model was told: “${esc(m.content)}”</span></div>`; return; }
+    if (m.role === "user") { const first = (m.content || "").split("\n").find(l => l.trim()) || "";
+      html += `<details class="msg" id="m${i}"><summary><b>user ticket</b> <span class="mono" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:70%">${esc(first.slice(0, 140))}</span><span style="flex:1"></span>${fmt(m.content?.length)} chars</summary><div class="bdy">${esc(m.content)}</div></details>`; return; }
+    if (m.role === "tool") { if (used.has(i)) return; html += toolHTML(m, i, null); return; }
+    if (m.role !== "assistant") return;
+    const t = asst.indexOf(i), n = t + 1, calls = m.tool_calls || [];
+    if (t === handT && mode !== "gtakeover") html += `<div class="ev hand"><span><b>hand-off at turn ${n}</b> · ${mode === "script" ? "WeightSmith's scripted solve() takes over from the SFT v1 student" : "the base model takes over from the SFT v1 student"}${ho.after_failures ? ` after ${ho.after_failures} failed call${ho.after_failures === 1 ? "" : "s"} in a row` : " at its scheduled turn"}</span></div>`;
+    if (t === hintT) html += `<div class="ev hint"><span><b>hint on from turn ${n}</b>${mode === "gtakeover" && t === handT ? (ho.after_failures ? ` (after ${ho.after_failures} failed call${ho.after_failures === 1 ? "" : "s"} in a row)` : " (its scheduled turn)") : ""} · guide ${g.version ? "v" + g.version : "v1"}, ${g.steps} steps${g.version >= 2 || g.escalated_at === g.from_turn ? ", the full route" : ", step names only"}. The hint was appended to the latest prompt message on each turn and is <b>not saved</b>: what follows is the model's own text.</span></div>`;
+    if (t === escT) html += `<div class="ev hint"><span><b>hint escalated at turn ${n}</b> · each step now also says what to check and expect (the text is not saved)</span></div>`;
+    const who = whoOf(authors[String(i)], pol), final = !calls.length, forced = final && oot >= 0 && i > oot;
+    const cls = ["msg", who?.[2] === "student" ? "student" : who?.[2] === "script" ? "script" : "", final ? "report" : "", forced ? "forced" : "", trained.has(i) ? "" : "notrain"].join(" ");
+    let errAny = false, repAny = false, body = "";
+    let ci = -1;
+    for (const c of calls) {
+      call++; ci++;
+      const a = argsOf(c), code = typeof a.code === "string" ? a.code : JSON.stringify(a, null, 1), nc = norm(code), rep = prev != null && nc === prev; prev = nc; repAny = repAny || rep;
+      const oi = outs[c.id] ?? msgs.findIndex((x, j) => j > i && x.role === "tool" && !used.has(j));
+      const o = oi >= 0 ? msgs[oi] : null; if (oi >= 0) used.add(oi);
+      const er = o && isErr(o.content); errAny = errAny || er;
+      body += `<div class="call"><div class="ch">call ${call} · ${fmt(code.length)} chars${T(TK?.code[i]?.[ci])}${rep ? ' <span class="bd warn">same code as the call before</span>' : ""}${a.raw ? ' <span class="bd warn">arguments not JSON</span>' : ""}</div><pre class="code">${py(code)}</pre>${o ? toolHTML(o, oi, call, TK?.text[oi]) : ""}</div>`;
+    }
+    const tbc = ["tb", errAny ? "err" : "", repAny ? "rep" : "", hintT != null && t >= hintT && !final ? "hint" : "", who?.[2] === "student" ? "student" : who?.[2] === "script" ? "script" : "", final ? (forced ? "forced" : "final") : ""].join(" ");
+    strip += `<span class="${tbc}" data-t="${n}" title="turn ${n}${final ? (forced ? " · forced final report" : " · final report") : ""}${errAny ? " · error" : ""}${repAny ? " · repeat" : ""}${who ? " · " + who[1] : ""} · ≈${tok(i)} tokens">${final ? "R" : n}</span>`;
+    html += `<div class="${cls}" id="m${i}"><div class="hd" id="turn-${n}"><b>${final ? (forced ? "forced final report" : "final report") : "turn " + n}</b>${final ? ` <span class="sub">turn ${n}</span>` : ""}
+      ${who ? `<span class="bd ${who[0]}">${esc(who[1])}</span>` : ""}<span class="bd line">${trained.has(i) ? "trained" : "not trained"}</span>${errAny ? '<span class="bd bad">error</span>' : ""}
+      ${TK ? `<span class="bd line" title="tokens this turn wrote (text + code), counted with the policy's tokenizer">wrote ${fmt(TK.text[i] + (TK.code[i] || []).reduce((a, x) => a + x, 0))} tok</span>` : ""}
+      <span class="sp"></span><span title="${TK ? "context so far: exact token counts + ~10 per message for the chat template" : "approximate context so far (characters scaled)"}">${TK ? "" : "≈"}${tok(i)} tok in context</span><a href="${hashOf({...S, turn: n})}" class="sub" data-turn="${n}" title="link to this turn">#</a></div>
+      ${m.content ? `<div class="bdy say">${mdl(m.content)}</div>` : ""}${body}</div>`;
+  });
+  if (!msgs.length) html = `<div class="empty">This episode has no transcript: it ended before the model's first turn (${esc(md.outcome || "")}).</div>`;
+  else if (oot < 0 && EPV.end === "crashed/timeout") html += `<div class="ev cap"><span><b>the episode stopped here</b> · ${esc(md.outcome || "")}: ${esc((String(md.reason || "").split("\n").filter(l => l.trim()).pop() || "").slice(0, 200))}</span></div>`;
+  $("#turns").innerHTML = `<span class="sub lbl2">turns</span><div class="strip2">${strip}</div><button id="expb" title="e">expand outputs</button>`;
+  $("#tl").innerHTML = html;
+  if (S.q) markText($("#tl"), S.q);
+  $$("#turns .tb").forEach(x => x.onclick = () => jumpTo($(`#turn-${x.dataset.t}`), true));
+  $$("#tl a[data-turn]").forEach(a => a.onclick = ev => { ev.preventDefault(); jumpTo($(`#turn-${a.dataset.turn}`), true); });
+  $("#expb").onclick = toggleOutputs;
+  $$("#tl .out pre").forEach(p => p.ondblclick = () => p.parentElement.classList.toggle("full"));
+}
+function toolHTML(m, i, call, nt) {
+  const o = typeof m.content === "string" ? m.content : JSON.stringify(m.content), er = isErr(o);
+  const cut = o.match(/\[output cut: (\d+) characters/), lines = o.split("\n").length;
+  const open = er || o.length <= 2500;
+  const first = o.split("\n").find(l => l.trim() && !/^\[runs used/.test(l)) || "(no output)";
+  return `<details class="out${er ? " err" : ""}" id="m${i}"${open ? " open" : ""}><summary><span>output${call ? "" : " (unpaired)"}</span><span class="bd line">${nt != null ? `${fmt(nt)} tok · ` : ""}${fmt(o.length)} chars · ${fmt(lines)} lines</span>${er ? '<span class="bd bad">error</span>' : ""}${cut ? `<span class="bd cut">output cut: ${fmt(+cut[1])} chars in all</span>` : ""}<span class="pv">${esc(first.slice(0, 200))}</span></summary><pre>${outHTML(o)}</pre></details>`;
+}
+function toggleOutputs() {
+  const ds = $$("#tl details.out"), open = !ds.every(d => d.open);
+  ds.forEach(d => { d.open = open; d.classList.toggle("full", open); });
+  $("#expb").textContent = open ? "collapse outputs" : "expand outputs";
+}
+function markText(root, q) {
+  const ql = q.toLowerCase(), w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), nodes = [];
+  while (w.nextNode()) if (w.currentNode.nodeValue.toLowerCase().includes(ql)) nodes.push(w.currentNode);
+  for (const n of nodes.slice(0, 400)) {
+    const s = n.nodeValue, low = s.toLowerCase(), f = document.createDocumentFragment(); let i = 0, j;
+    while ((j = low.indexOf(ql, i)) >= 0) { f.append(s.slice(i, j)); const mk = document.createElement("mark"); mk.textContent = s.slice(j, j + q.length); f.append(mk); i = j + q.length; }
+    f.append(s.slice(i)); n.replaceWith(f);
+  }
+  $$("#tl mark").forEach(mk => { const d = mk.closest("details"); if (d) d.open = true; });
+}
+function jumpTo(el, setTurn) {
+  if (!el) return;
+  const box = el.closest(".msg, .out, .ev") || el; const d = box.closest("details"); if (d) d.open = true;
+  box.scrollIntoView({block: "start", behavior: setTurn ? "smooth" : "auto"});
+  box.classList.add("flash"); setTimeout(() => box.classList.remove("flash"), 1300);
+  const n = el.id?.startsWith("turn-") ? +el.id.slice(5) : null;
+  $$("#turns .tb.at").forEach(x => x.classList.remove("at")); if (n) $(`#turns .tb[data-t="${n}"]`)?.classList.add("at");
+  if (setTurn && n) { S.turn = n; setHash(false); }
+}
+function sparkline() {
+  const {msgs, cums, ratio, lim, oot, asst, ho, g, e} = EPV, el = $("#spark");
+  if (!msgs.length) { el.innerHTML = ""; return; }
+  const W = Math.max(280, Math.round(el.clientWidth || 800)), H = 96, L = 34, R = 8, Tp = 8, B = 16, n = msgs.length;
+  const ys = cums.map(c => c * ratio), ymax = Math.max(lim * 1.15, ...ys);
+  const X = i => L + (n > 1 ? i / (n - 1) : 0) * (W - L - R), Y = v => Tp + (1 - v / ymax) * (H - Tp - B);
+  let g2 = "";
+  for (const v of [10000, 20000, 30000, 40000, 50000].filter(v => v < ymax)) g2 += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${L - 4}" y="${Y(v) + 3}" font-size="10" text-anchor="end" fill="var(--text-secondary)">${v / 1000}k</text>`;
+  g2 += `<line x1="${L}" x2="${W - R}" y1="${Y(lim)}" y2="${Y(lim)}" stroke="var(--series-2)" stroke-dasharray="5 4" stroke-width="1.5"/>`;
+  const vline = (i, c, dash, label) => { if (i == null || i < 0) return ""; const right = X(i) > W - 90;
+    return `<line x1="${X(i)}" x2="${X(i)}" y1="${Tp}" y2="${H - B}" stroke="${c}" stroke-width="1.5" ${dash ? 'stroke-dasharray="3 3"' : ""}/><text x="${X(i) + (right ? -3 : 3)}" y="${Tp + 8}" font-size="10" text-anchor="${right ? "end" : "start"}" fill="${c}">${label}</text>`; };
+  if (ho.turn != null && e.plan?.mode !== "gtakeover") g2 += vline(asst[ho.turn], "var(--series-3)", false, "hand-off");
+  if (g?.used) g2 += vline(asst[g.from_turn], "var(--series-1)", true, "hint");
+  if (g?.used && g.escalated_at != null && g.escalated_at !== g.from_turn) g2 += vline(asst[g.escalated_at], "var(--series-1)", true, "escalated");
+  if (oot >= 0) g2 += vline(oot, "var(--series-2)", false, "forced report");
+  const pts = ys.map((y, i) => `${X(i).toFixed(1)},${Y(y).toFixed(1)}`).join(" ");
+  let dots = ""; msgs.forEach((m, i) => { if (m.role === "tool" && isErr(m.content)) dots += `<circle cx="${X(i)}" cy="${Y(ys[i])}" r="3.5" fill="var(--critical)"/>`; });
+  for (let t = 0; t < asst.length; t += Math.max(1, Math.ceil(asst.length / 12))) g2 += `<text x="${X(asst[t])}" y="${H - 3}" font-size="10" text-anchor="middle" fill="var(--text-secondary)">${t + 1}</text>`;
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}">${g2}<polyline points="${L},${Y(ys[0])} ${pts}" fill="none" stroke="var(--series-1)" stroke-width="2" stroke-linejoin="round"/>${dots}
+    <line class="xh" y1="${Tp}" y2="${H - B}" stroke="var(--text-secondary)" stroke-dasharray="2 2" visibility="hidden"/></svg><div class="tip"></div>`;
+  const svg = el.querySelector("svg"), tip = el.querySelector(".tip"), xh = el.querySelector(".xh");
+  const at = ev => { const r = svg.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width * W; return Math.max(0, Math.min(n - 1, Math.round((x - L) / (W - L - R) * (n - 1)))); };
+  const turnOf = i => { let t = -1; asst.forEach((j, k) => { if (j <= i) t = k; }); return t + 1; };
+  svg.onpointermove = ev => { const i = at(ev), r = svg.getBoundingClientRect(); xh.setAttribute("x1", X(i)); xh.setAttribute("x2", X(i)); xh.setAttribute("visibility", "visible");
+    tip.style.display = "block"; tip.textContent = `${turnOf(i) ? "turn " + turnOf(i) : "ticket"} · ${msgs[i].role} · ≈${fmt(ys[i])} tokens`;
+    tip.style.left = Math.min(X(i) / W * r.width + 8, r.width - 190) + "px"; };
+  svg.onpointerleave = () => { tip.style.display = "none"; xh.setAttribute("visibility", "hidden"); };
+  svg.onclick = ev => { const i = at(ev), t = turnOf(i); jumpTo(t ? $(`#turn-${t}`) : $(`#m${i}`), true); };
+}
+
+let rsz = null; window.addEventListener("resize", () => { clearTimeout(rsz); rsz = setTimeout(() => { if (EPV && $("#spark")) sparkline(); }, 150); });
+
+// ---------- keyboard, history ----------
+document.addEventListener("keydown", ev => {
+  if (ev.target.matches?.("input, select, textarea") || ev.metaKey || ev.ctrlKey || ev.altKey) { if (ev.key === "Escape") ev.target.blur(); return; }
+  if (ev.key === "/") { ev.preventDefault(); $("#q").focus(); return; }
+  if (!S.ep) return;
+  if (ev.key === "j" || ev.key === "ArrowRight") step(1);
+  else if (ev.key === "k" || ev.key === "ArrowLeft") step(-1);
+  else if (ev.key === "Escape") closeEp();
+  else if (ev.key === "e") toggleOutputs();
+  else if (ev.key === "n" || ev.key === "p") {
+    const hs = $$("#tl .hd[id^=turn-]"); if (!hs.length) return;
+    const i = hs.findIndex(h => h.getBoundingClientRect().top > 104);
+    const cur = i < 0 ? hs.length : i;   // first header below the top
+    jumpTo(ev.key === "n" ? hs[Math.min(hs.length - 1, cur)] : hs[Math.max(0, cur - 2)], true);
+  }
+});
+window.addEventListener("popstate", () => {
+  const n = readHash();
+  if (n.ds !== S.ds) { S = n; HITS = null; $("#q").value = S.q; loadIndex(true); if (S.q) runSearch(); return; }
+  const qChanged = n.q !== S.q || n.scope !== S.scope;
+  S = {...n};
+  $("#q").value = S.q; $("#scope").value = S.scope; $("#sort").value = S.sort;
+  if (qChanged) runSearch(); else refilter(true);
+  if (S.ep && S.ep !== CUR) openEp(S.ep, S.turn, false);
+  else if (S.ep && S.turn) jumpTo($(`#turn-${S.turn}`), false);
+  else if (!S.ep && CUR) closeEp(false);
+});
+
+S = readHash();
+$("#q").value = S.q; $("#scope").value = S.scope; $("#sort").value = S.sort;
+loadIndex(true).then(() => { if (S.q) runSearch(); });
+</script>
+</body>
+</html>
