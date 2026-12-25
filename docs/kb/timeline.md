@@ -747,3 +747,10 @@ RL MAX_LEN 65536 (coordinator's call).
 - Where: #2, tmux `sarvam` (`ops/winddown/sarvam_eval.sh`), 4 workers per model plus one retry pass. Results: `~/ckpt_eval/runs/<model>`, table in `~/ckpt_eval/sarvam_score.txt`, log in `~/queue.log`.
 - Smoke test: glm5.3-flash kept A1/qwen25-05b in 39 turns (13k output tokens, ~4 min).
 - GPU: the models run on Sarvam. Only the sandboxed small models use #2's GPU, alongside RL's rollout sandboxes. Expected to finish before #2's own queue starts (~4:30 a.m.).
+
+### 26 Dec 2:30 a.m. IST, thinking off vs on
+- Checked: thinking was off for all SFT data, every RL rollout and every fault eval (every saved record says effort `none`). It was on (`--effort high`) for every WeightBench run: the base model's 0.267 and tonight's three checkpoint runs. The Sarvam fault evals use high, because the GLM models refuse `none`.
+- Why off: the SFT transcripts come from scripted solvers and contain no reasoning, so training uses the no-thinking format. Evals and RL then kept the same format, and it is faster (est. 2–4 min per rollout vs 5–10). It was never measured against thinking on.
+- Decision (user): tonight's WeightBench runs stay at high, comparable with the base 0.267. A thinking-on fault eval of the base model is queued.
+- Queued: `ops/winddown/think1.sh` (tmux `think` on #1). After #1's queue and pack h1f it serves the base model and runs the 100-fault eval with `--effort high`, saved as `runs/qwen4-35b-a3b-think`. It writes `~/ckpt_eval/think_score.txt` (vs the thinking-off base), then packs h1g.
+- `ws_eval.py --name`: saves a run under a folder name other than the served model name.

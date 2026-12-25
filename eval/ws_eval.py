@@ -123,7 +123,7 @@ def one(a):
     sandbox.state_diff = lambda *a: []
     C = run.load_cls(a.cls)
     C.solve = (lambda *_: "screen only") if a.llm == "_screen" else llm_solver(a.llm, a.effort)
-    f = f"{OUT}/{a.llm}/{a.cls}_{a.model}_{a.seed}.json"
+    f = f"{OUT}/{a.name or a.llm}/{a.cls}_{a.model}_{a.seed}.json"
     os.makedirs(os.path.dirname(f), exist_ok=True)
     for k in range(5):
         try:
@@ -140,9 +140,10 @@ def one(a):
 
 
 def run_all(a):
-    os.makedirs(f"{OUT}/{a.llm}", exist_ok=True)
+    run = a.name or a.llm     # folder under runs/: the served model name unless --name gives another (e.g. a different effort)
+    os.makedirs(f"{OUT}/{run}", exist_ok=True)
     def done(j):              # a finished attempt is skipped; a crash or dead sandbox (not the model's doing) is run again
-        f = f"{OUT}/{a.llm}/{j[0]}_{j[1]}_{j[2]}.json"
+        f = f"{OUT}/{run}/{j[0]}_{j[1]}_{j[2]}.json"
         return os.path.exists(f) and json.load(open(f))["outcome"] not in ("crashed", "sandbox_died")
     skip = os.path.expanduser("~/ckpt_eval/skip_models")   # models dropped mid-sweep, one name per line
     if os.path.exists(skip) and a.llm in open(skip).read().split():
@@ -163,9 +164,9 @@ def run_all(a):
         c, m, s = j
         if done(j):           # finished meanwhile by the other machine (records are synced between them)
             return
-        cmd = [sys.executable, __file__, "one", "--llm", a.llm, "--effort", a.effort, "--cls", c, "--model", m, "--seed", str(s)]
+        cmd = [sys.executable, __file__, "one", "--llm", a.llm, "--name", run, "--effort", a.effort, "--cls", c, "--model", m, "--seed", str(s)]
         subprocess.run(["timeout", "3600", *cmd], cwd=os.path.expanduser("~/weightsmith_qwen/ds"), capture_output=True)
-        f = f"{OUT}/{a.llm}/{c}_{m}_{s}.json"
+        f = f"{OUT}/{run}/{c}_{m}_{s}.json"
         print(time.strftime("%H:%M"), a.llm, c, m, json.load(open(f))["outcome"] if os.path.exists(f) else "no record", flush=True)
     with cf.ThreadPoolExecutor(a.workers) as ex:
         list(ex.map(go, todo))
@@ -193,6 +194,7 @@ if __name__ == "__main__":
     p.add_argument("cmd", choices=["screen", "one", "all", "summary"])
     p.add_argument("names", nargs="*")
     p.add_argument("--llm", default="qwen4-35b-a3b")
+    p.add_argument("--name", help="folder under runs/ (default: --llm)")
     p.add_argument("--effort", default="none", help="none matches the training transcripts, which have no thinking")
     p.add_argument("--cls"); p.add_argument("--model"); p.add_argument("--seed", type=int)
     p.add_argument("--workers", type=int, default=8)
