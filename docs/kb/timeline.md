@@ -734,3 +734,9 @@ RL MAX_LEN 65536 (coordinator's call).
 - Started 26 Dec 1:47 a.m. IST (tmux `queue` on all three, `relay` on #1); progress in `~/queue.log` on each server.
   `finalpack` on #1 was stopped first: the chains do the final packs. Scripts are in the repo under `ops/winddown/`.
 - #1's run uses a local copy `~/wb_q` (no old model runs), so `~/weightbench` stays read-only. `pack.sh` skips `~/wb_q`.
+
+### 26 Dec 2:00 a.m. IST, decision on WeightBench and the RTX backups on #1
+- What #1 holds: `~/weightbench` 97 GB (task files 54 GB, weights the agents submitted 35 GB, environments ~10 GB, run results 0.27 GB) and `~/rtx_backup` 105 GB (older copies from the two RTX machines; every run in them is also in `~/weightbench`).
+- Decision (user): archive only the results. Pack `arch_h1wb` (377 MB; 753 MB raw, 8,106 files, all 410 runs): every run's result, audit, ledger and transcript (without `submission`), the agent harness, scripts, run and build logs, WeightBench docs and configs, `HANDOFF.md` and the small weightsmith folders from the backup (no environments).
+- Dropped: the 54 GB of task files (they can be rebuilt from the seed, which took about 3 days on the RTX machines), the submitted weights, environments, and the redundant RTX copies. #1 can be destroyed once its queue and final pack are done.
+- `pack.sh` now also leaves out `wb_results/*/submission`, so the final packs keep only the results of tonight's WeightBench runs.
