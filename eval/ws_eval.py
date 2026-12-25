@@ -12,7 +12,8 @@ nor validation set (dataset id "f-"+sha256(fault_id)[:12]) nor already in the ev
 import argparse, collections, concurrent.futures as cf, hashlib, json, os, subprocess, sys, time, urllib.error, urllib.request
 sys.path.insert(0, os.path.expanduser("~/weightsmith_qwen/ds"))
 
-URL = "http://127.0.0.1:8000/v1/chat/completions"
+URL = os.environ.get("WS_EVAL_URL", "http://127.0.0.1:8000/v1/chat/completions")   # e.g. https://api.sarvam.ai/v2/chat/completions
+KEYFILE = os.environ.get("WS_EVAL_KEYFILE")            # a hosted API: file holding the bearer key (never logged)
 OUT = os.path.expanduser("~/ckpt_eval/runs")
 CLASSES = ["A1", "A3", "A4", "A5", "A6", "A7", "A8", "A10", "A11", "B1", "B2", "E1", "E2"]
 KEYS = ["qwen25-05b", "qwen3-06b", "smol-360m", "qwen25-15b", "smol-17b"]
@@ -68,12 +69,17 @@ def chat(llm, effort, msgs, seed, tools=True):
                 temperature=0.7, top_p=0.8, reasoning_effort=effort, tool_choice="auto" if tools else "none")
     for wait in (5, 15, 45, 120, 300):
         try:
-            req = urllib.request.Request(URL, json.dumps(body).encode(), {"Content-Type": "application/json"})
+            hdr = {"Content-Type": "application/json"}
+            if KEYFILE:
+                hdr["Authorization"] = "Bearer " + open(os.path.expanduser(KEYFILE)).read().strip()
+            req = urllib.request.Request(URL, json.dumps(body).encode(), hdr)
             o = json.load(urllib.request.urlopen(req, timeout=900))
             RAW.append(dict(finish=o["choices"][0]["finish_reason"], tokens=o["usage"]["completion_tokens"],
                             content=(o["choices"][0]["message"].get("content") or "")[:2000], calls=len(o["choices"][0]["message"].get("tool_calls") or [])))
             return o["choices"][0]["message"]
         except urllib.error.HTTPError as e:
+            if e.code == 429:  # a hosted API's rate limit: wait, then retry
+                time.sleep(wait); continue
             if e.code < 500:  # a bad request won't get better by waiting: stop, with the server's reason
                 raise RuntimeError(f"server refused the request ({e.code}): {e.read()[:1500]!r}")
             time.sleep(wait)

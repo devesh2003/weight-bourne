@@ -740,3 +740,10 @@ RL MAX_LEN 65536 (coordinator's call).
 - Decision (user): archive only the results. Pack `arch_h1wb` (377 MB; 753 MB raw, 8,106 files, all 410 runs): every run's result, audit, ledger and transcript (without `submission`), the agent harness, scripts, run and build logs, WeightBench docs and configs, `HANDOFF.md` and the small weightsmith folders from the backup (no environments).
 - Dropped: the 54 GB of task files (they can be rebuilt from the seed, which took about 3 days on the RTX machines), the submitted weights, environments, and the redundant RTX copies. #1 can be destroyed once its queue and final pack are done.
 - `pack.sh` now also leaves out `wb_results/*/submission`, so the final packs keep only the results of tonight's WeightBench runs.
+
+### 26 Dec 2:08 a.m. IST, fault eval on Sarvam token-factory models
+- Did: `eval/ws_eval.py` can now call a hosted API: `WS_EVAL_URL` (the endpoint) and `WS_EVAL_KEYFILE` (a file holding the bearer key; the key is never logged). It retries on HTTP 429.
+- The same 100-fault eval (84 A+B) is running on deepseekv4.1-flash-1214, glm5.3 and glm5.3-flash with `--effort high`; the GLM models refuse `none`. This matches how WeightBench ran them. Note that Qwen4's evals used effort `none`.
+- Where: #2, tmux `sarvam` (`ops/winddown/sarvam_eval.sh`), 4 workers per model plus one retry pass. Results: `~/ckpt_eval/runs/<model>`, table in `~/ckpt_eval/sarvam_score.txt`, log in `~/queue.log`.
+- Smoke test: glm5.3-flash kept A1/qwen25-05b in 39 turns (13k output tokens, ~4 min).
+- GPU: the models run on Sarvam. Only the sandboxed small models use #2's GPU, alongside RL's rollout sandboxes. Expected to finish before #2's own queue starts (~4:30 a.m.).
