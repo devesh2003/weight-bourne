@@ -55,7 +55,7 @@ pre,.scroll{overflow-x:auto}
 <body>
 <header><div class="wrap">
 <h1>SFT v3 is our best fault repairer; on WeightBench our trained checkpoint ties the base, far below Claude</h1>
-<p>Qwen4-35B-A3B checkpoints we trained, shown in bold, next to open models we ran and the closed models WeightBench publishes. As of 26 Dec, 10:30 a.m. IST. Two WeightBench runs are still going.</p>
+<p>Qwen4-35B-A3B checkpoints we trained, shown in bold, next to open models we ran and the closed models WeightBench publishes. As of 26 Dec, 10:30 a.m. IST. One WeightBench run is still going.</p>
 <div class="figs">
 <div class="fig"><b class="hot">23%</b><span><strong>SFT v3</strong> faults repaired (A+B), vs 17% base</span></div>
 <div class="fig"><b>15%</b><span><strong>SFT v3 + RL step 32</strong>, repaired</span></div>
@@ -93,7 +93,8 @@ pre,.scroll{overflow-x:auto}
 <li>Stuck = the same call 3 times in a row at least once in the attempt. Cap hit = the attempt used all 40 calls. SFT-based checkpoints get stuck far more than the base or RL-only.</li>
 <li>Steps 8–32 of "SFT v3 + RL" are RL steps started from SFT v3 checkpoint 248. "RL only" is RL from the base model.</li>
 <li>SFT v3 + RL step 32's WeightBench runs finished, but their runner marked them interrupted. The 42 scored results are real and are used here. 3 of its tasks hit a GPU out-of-memory error (TR02-LOOP-003, TR02-LOOP-004, TR03-PAIR-003); the other WeightBench runs had 2–3 such tasks too.</li>
-<li>Still running: WeightBench on SFT v3 (35 of 42 tasks done) and on RL step 32 (36 of 42), plus the base model's fault eval with thinking on.</li>
+<li>WeightBench on RL only step 32 was stopped at 37 of 42 tasks to free #3 for another eval. TR02-LOOP-003/004 and TR03-PAIR-001/003/005 are missing, so it has no 42-task score.</li>
+<li>Still running: WeightBench on SFT v3 (37 of 42 tasks done), plus the base model's fault eval with thinking on.</li>
 </ul>
 </section>
 </main>
@@ -116,7 +117,7 @@ const WB=[
  {n:"glm5.3",s:"open, we ran",g:"open",a:.210,b:.210,t:[.495,.114,.000,.443,.000],q:.356},
  {n:"baseline",s:"simple non-agent method",g:"floor",a:.189,b:.200,t:[.300,.133,.500,.010,.000],q:.189},
  {n:"SFT v3",s:"ckpt-v3-0248",g:"ours",pend:"running, 35 of 42 tasks"},
- {n:"RL only step 32",s:"ckpt-rl-0032",g:"ours",pend:"running, 36 of 42 tasks"}];
+ {n:"RL only step 32",s:"ckpt-rl-0032",g:"ours",pend:"stopped at 37 of 42 tasks, not scored"}];
 const FE=[
  ["Base",[["Qwen4-35B-A3B base","qwen4-35b-a3b",14,26,"6/7","0/8",15,81]]],
  ["SFT v3, then RL",[["SFT v3","ckpt-v3-0248",19,23,"7/7","0/8",40,67,"best"],["SFT v3 + RL step 8","ckpt-v3rl-0008",15,21,"8/8","0/8",49,68],["SFT v3 + RL step 16","ckpt-v3rl-0016",18,28,"6/8","0/8",41,83],["SFT v3 + RL step 24","ckpt-v3rl-0024",13,16,"7/8","0/8",35,76],["SFT v3 + RL step 32","ckpt-v3rl-0032",13,19,"5/8","0/8",45,81]]],

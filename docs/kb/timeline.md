@@ -772,3 +772,16 @@ RL MAX_LEN 65536 (coordinator's call).
 - Fault eval, all 13 models scored together on #3 (`~/allruns/score_all.txt`, same 84 A+B faults, 0 found weak): base 14/84 (17%); SFT v3 19 (23%); v3+RL steps 8/16/24/32: 15/18/13/13; RL only steps 8/16/24/32: 14/16/15/15; deepseekv4.1-flash 20 (24%), glm5.3 17 (20%), glm5.3-flash 14 (17%). The open models ran with thinking on, Qwen with it off.
 - WeightBench on #1, all models (official / ignoring private-reasoning flags): reference 0.892, glm5.3-flash 0.306/0.391, ckpt-v3rl-0032 0.294/0.327, deepseekv4.1-flash 0.284/0.360, qwen4 base 0.267/0.349, glm5.3 0.217/0.352, qwen38-27b 0.212/0.212, baseline 0.173.
 - Results page: `docs/results.html`, served by the monitor at `/results` and kept as a private artifact.
+
+### 26 Dec, 10:00–10:35 a.m. IST: small models for Mac training; fault eval queued on #3
+- Goal: a sub-4B open model to train on the M2 Pro Mac (16 GB) for weight-space programming (agentic, coding, reasoning, tool calling), checked on our own evals first.
+- Shortlist from the model cards (vendor numbers): **MiniCPM5-2B** (OpenBMB, Sep 2026, Apache 2.0, plain Llama, 2.52B, 128K context; SWE-bench Verified 46.4, LiveCodeBench v6 69.1, BFCL v4 66.6, AIME25 86.5) and **LFM3-1.7B** (Liquid AI, Oct 2026, LFM Open License, free under $10M revenue; tri-hybrid conv/attention, 256K; SWE-bench Verified 43.4, BFCL v4 71.4, IFEval 96.7). Qwen3.5-2B, Gemma 4 E2B and LFM2.5-2.6B are far behind on coding and agentic tasks. Both shortlisted models think by default.
+- Mac: `mac-lab/` venv with mlx-lm (main branch, which has `lfm3`) and mlx-lm-lora 5.10.2. LFM3-1.7B weights downloaded. The user asked for nothing more to run on the Mac until the Lambda results are in.
+- #3: `ops/smalleval/run.sh` (tmux `small`) waits for chain3 (h3f packed), then serves both models from `~/vllm_env` (vLLM 0.36 nightly, util 0.28 each; MiniCPM5 on :8000 with tool parser `minicpm5`, LFM3 on :8001 with `qwen3_coder`; reasoning parser `qwen3`). It runs a tool-call smoke test and waits for `~/smalleval/go` before the evals.
+- Eval: the 100-fault set with the Qwen4 settings (T 0.7, top_p 0.8, 16K tokens/turn, 40 turns, 2 passes), thinking off (`--effort none`) and on (`--effort high`), so 4 runs named `<model>-nothink` / `<model>-think`, 7 workers each. `ops/smalleval/ws_eval.py` is `eval/ws_eval.py` plus `WS_EVAL_EXTRA` (JSON merged into each request), used to send `chat_template_kwargs.enable_thinking`. These templates ignore `reasoning_effort`.
+- Differences from the Qwen4 serve: no FP8, nvfp4 KV, MTP or KV offload (small bf16 models). MiniCPM5's context is 131,072 tokens, against 300,000 for Qwen4, so a very long episode can hit the limit.
+
+### 26 Dec, 10:50 a.m. IST: #3 kept up for a small-model eval
+- On the user's OK, another session stopped WeightBench `ckpt-rl-0032` on #3 at 37 of 42 tasks (10:50 a.m.). TR02-LOOP-003 and -004 were stopped mid-run; TR03-PAIR-001, -003 and -005 never started. `run_server.sh` can continue them. h3f holds the 37 runs.
+- That session then started tmux `small` on #3 (`~/smalleval/run.sh`): the 100-fault eval on MiniCPM5-2B and LFM3-1.7B, thinking off and on. It waits for chain3's QUEUE3_DONE, then serves its own vLLM on ports 8000/8001. It ends with SMALLEVAL_DONE in `~/queue.log`.
+- #3 is not destroyed after h3f verifies; it stays up until the user decides.
