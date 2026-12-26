@@ -27,7 +27,7 @@ Results tables are in the [repo README](../../README.md#results-26-dec-2026) and
 | Base model with thinking on (fault eval) | done; **21/84** A+B (thinking off: 14), stuck 1%, cap hit 43%. Beats every checkpoint, all of which were evaluated with thinking off ([evaluation.md](evaluation.md)) |
 | Case analysis of all eval episodes | done ([eval-case-analysis.md](eval-case-analysis.md)) |
 | Small models (MiniCPM5-2B, LFM3-1.7B) | scratched by the user at 140 of 400 records; 0 of 68 repaired. Partial records kept apart in `~/ckpt_eval/scrapped_small/` ([evaluation.md](evaluation.md)) |
-| Compute | all three H100s terminated (#2 2:13 p.m., #1 2:36 p.m., #3 after its last archive). Results archived on the owner's Mac (~60 GB); a local explorer runs the monitor's episode and eval pages from the archive ([infrastructure.md](infrastructure.md)). Lambda spend for this project ≈ $933 |
+| Compute | all three H100s terminated (#2 2:13 p.m., #1 2:36 p.m., #3 3:22 p.m.; no GPUs left). Results archived on the owner's Mac (~60 GB); a local explorer runs the monitor's episode and eval pages from the archive ([infrastructure.md](infrastructure.md)). Lambda spend for this project ≈ $933 |
 
 ## Files
 
