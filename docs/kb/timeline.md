@@ -785,3 +785,33 @@ RL MAX_LEN 65536 (coordinator's call).
 - On the user's OK, another session stopped WeightBench `ckpt-rl-0032` on #3 at 37 of 42 tasks (10:50 a.m.). TR02-LOOP-003 and -004 were stopped mid-run; TR03-PAIR-001, -003 and -005 never started. `run_server.sh` can continue them. h3f holds the 37 runs.
 - That session then started tmux `small` on #3 (`~/smalleval/run.sh`): the 100-fault eval on MiniCPM5-2B and LFM3-1.7B, thinking off and on. It waits for chain3's QUEUE3_DONE, then serves its own vLLM on ports 8000/8001. It ends with SMALLEVAL_DONE in `~/queue.log`.
 - #3 is not destroyed after h3f verifies; it stays up until the user decides.
+
+### 26 Dec, 10:50–10:55 a.m. IST: #3's WeightBench stopped at 37/42, small-model fault evals started
+- On the user's OK, WeightBench `ckpt-rl-0032` on #3 was stopped at 10:50 a.m. (SIGINT to `run_server.py`, its clean stop). 37 of 42 tasks have results. Stopped mid-run: TR02-LOOP-003, TR02-LOOP-004 (moved to `~/weightbench/unfinished-runs`). Never started: TR03-PAIR-001, -003, -005. `run_server.sh` can continue all five (the two stopped ones from scratch). h3f was packed at 10:51 a.m. with the 37.
+- **Correction:** the user was first told 40 of 42 were done. That was a miscount (39 run folders, 2 of them still running).
+- `ops/smalleval/run.sh` now starts at QUEUE3_DONE, not after the pack, and gives the servers small shares: MiniCPM5-2B 0.18 (KV 208,896 tokens), LFM3-1.7B 0.13 (KV 246,830), both max len 131,072. About 24 GB for both, so the faults' sandboxes (3.5–9.5 GB reserved each) get ~55 GB: 8 run at once. 5 workers per run, 20 in all; the rest wait for GPU memory.
+- Smoke test passed for all four combinations (tool call parsed; reasoning only with thinking on). Evals released 10:54 a.m.
+- **Pitfall (again):** `pgrep -f <pattern>` over ssh also matches the ssh command's own shell. A PID-count guard caught it before the wrong process was signalled.
+
+### 26 Dec, 11:03 a.m. IST: small-model evals, pace and crashes after 8 min
+- 16 of 400 attempts in ~8.5 min with 8 GPU slots, about 4 slot-minutes each: ~3–4.5 h in total, not the 1–2.5 h first estimated. Similar to the Qwen4 runs (median 187–216 s per attempt).
+- Most episodes use all 40 turns.
+- 2 `crashed` so far, both caused by the model, not the machine: MiniCPM5 (thinking off) ran past the 131,072-token context (server 400), and LFM3 (thinking off) saved a model with changed tensor shapes, so the reload for scoring failed (`ignore_mismatched_sizes`). `score.py` treats `crashed` as infrastructure and leaves it out, and pass 2 runs it again. Qwen4 base, v3rl-0008 and v3rl-0032 had 0 crashes. So report the small models both ways: the official rule, and with model-caused crashes counted as failures.
+
+### 26 Dec, 11:12 a.m. IST: #2 will join the small-model evals after its WeightBench
+- User's decision: #2 finishes WeightBench `ckpt-v3-0248` first (40 of 42 done; TR03-PAIR-003 and -005 running), then takes a share.
+- `ops/smalleval/join2.sh` (tmux `small` on #2) waits for QUEUE2_DONE, serves both small models with #3's settings, must pass the 4-way tool-call test, then works through the same fault list from the other end (`~/ckpt_eval/reverse`), 3 workers per run, one pass. Ends with SMALLEVAL2_DONE. jobs.json, eval code, WeightSmith code, vLLM and torch versions are identical on #2 and #3.
+- `ops/smalleval/sync.sh` (tmux `smallsync` on #3) copies records both ways every 20 s and keeps every crashed record in `~/smalleval/crashed/`, since a retry overwrites it. On #2 a crashed record counts as done (`ws_eval_h2.py`). #3 retries it, so a crash on #2 may get one more try than on #3.
+- Pace on #3 alone: 33 of 400 in 18 min (1.8/min).
+- **Pitfall:** tmux turns `.` in a session name into `_` (`sv-lfm3-1.7b` becomes `sv-lfm3-1_7b`), so `kill-session -t =sv-lfm3-1.7b` finds nothing.
+
+### 26 Dec, 11:28–11:35 a.m. IST: #2 joined; MiniCPM5 with thinking is the slow run
+- WeightBench `ckpt-v3-0248` finished 42/42 (QUEUE2_DONE 11:23 a.m.). #2 passed the 4-way tool-call test and started at 11:26 a.m.
+- 56 of 400 at 11:28 a.m. `minicpm5-2b-think` had 6 of 100: ~49K generated tokens per attempt (LFM3 thinking ~13K, thinking off ~8K), 13 of 180 replies cut at 16K, attempts up to 31 min. Its server runs at 50–86% of its KV cache with 4 requests.
+- `ops/smalleval/help2.sh` (tmux `smallhelp` on #2) adds 3 workers for that run, from fault 46 upwards.
+- First 30 scored attempts (A1, A3): 0 repaired, and 29 left the target model unchanged. Qwen4 base on the same 11 faults: 1 repaired, 7 unchanged.
+
+### 26 Dec, 11:54 a.m. IST: small-model evals scrapped by the user at 140 of 400
+- The user scrapped the small-model evals to focus on the unfinished runs. The GPU management session stopped them on #2 and #3 and resumed WeightBench `ckpt-rl-0032` on #3. Nothing of the small-model job is still running (`run.sh`, `join2.sh`, `help2.sh`, `sync.sh`, both model servers).
+- Partial result: **0 repairs in 103 A and B fault attempts** (crashes and dead sandboxes included): MiniCPM5-2B 0/28 thinking off and 0/17 on, LFM3-1.7B 0/29 off and 0/29 on. The 5 `kept` records are all E1 (healthy model), where changing nothing is the right answer. Qwen4 base on the same faults: 5, 1, 5 and 5 repairs.
+- Records were moved to `~/ckpt_eval/scrapped_small/` on #2 and #3, so `score.py` no longer reads them. They are incomplete, so leave them out of score tables. They are not in packs h2f or h3f as a full set.

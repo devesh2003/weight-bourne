@@ -12,28 +12,21 @@ measured it on fresh WeightSmith faults and on WeightBench, and prepared RL from
 SFT v1 lowered validation loss but taught the model to loop. SFT v2 fixed the looping but gave no repair gain.
 SFT v3 adds guidance from WeightSmith's own solver so the data can teach routes the base model does not know.
 
-## Current status (24 Dec 2026)
+## Current status (26 Dec 2026, 12:45 p.m. IST)
+
+Results tables are in the [repo README](../../README.md#results-26-dec-2026) and [../results.html](../results.html).
 
 | Stage | State |
 |---|---|
-| WeightSmith SFT dataset (v1) | done: 902 examples (853 train, 49 validation) |
-| WeightBench, base model (42 tasks) | finished: 0.267 (official, flagged = 0) |
-| SFT v1 (853 scripted transcripts) | done; loops; repairs fewer faults than the base model |
-| SFT v2 (271 base-model-written rows) | done; looping fixed; no repair gain over the base model |
-| SFT v3 ("guided" generation) | generating on H100 #1 + #2 (guide v2); 337 rows (311 train + 26 validation) at 7:31 p.m. IST 24 Dec, of which **195 pass the simple clean check** (no exactly repeated call, ends with a report). Target: 500 clean rows, ~10 a.m. IST 25 Dec at the current pace. Pilot on 101 rows: **no gain** (A+B 11/84 vs base 14/84) and **loops more** (cycles in 35/99 vs 14/99 episodes); cause diagnosed (cycles in the data), fix **parked** (see [sft-v3.md](sft-v3.md) "OPEN") |
-| RLVR | pilot running on H100 #3 overnight: 16 steps x 4 faults x 8 rollouts (base start, difficulty-aware sampling), expected end ~6:30 a.m. IST 25 Dec; eval candidates step 8 and step 16, then a three-way eval (base / SFT v3 / RL). Steps 1-3: dead groups 4/4, 1/4, 2/4; first real update at step 2, stable (no OOM). Partial credit for lost_on_save from step 3. Open: trainer-vLLM logprob gap 0.049 -> 0.093 at step 3 (per-row diagnostics from step 4). See [rlvr.md](rlvr.md) |
-
-**Update, 26 Dec 1:45 a.m. IST:**
-- Plain RL (#3) finished 32 steps. Fault eval, A+B kept of 84: base 14, RL step 16 16, steps 24 and 32 15; stuck 0.152 →
-  0.091. The gain levelled off after step 16 ([rlvr.md](rlvr.md)).
-- RL from SFT v3 ckpt-0248 (#1 + #2's sandboxes) at step 25 of 32, ETA ~4:30 a.m. IST.
-- Queued: WeightBench on plain RL 32, SFT v3 ckpt-0248 and SFT v3 + RL 32; fault eval of v3+RL steps 8/16/24/32
-  ([evaluation.md](evaluation.md)).
-- Wind-down: data that cannot be reproduced is being archived to the Mac; GPUs are destroyed after their queues and
-  final packs ([infrastructure.md](infrastructure.md)). #1 (only copy of WeightBench) waits for the user's decision.
-
-Machines (24 Dec): H100 #1 = SFT v3 generation; H100 #2 = model server (vLLM, max length 150k, MTP off, no adapters) + SFT v3
-generation; H100 #3 = RLVR. Monitor (with the episode explorer, token counts and fault cards) runs on H100 #2.
+| SFT v1 (853 scripted transcripts) | done; loops; repairs fewer faults than the base model ([sft-v1.md](sft-v1.md)) |
+| SFT v2 (271 base-model-written rows) | done; looping fixed; no repair gain ([sft-v2.md](sft-v2.md)) |
+| SFT v3 (guided generation, LLM judge, sign-off: 455 approved rows) | done; `ckpt-v3-0248` is the best checkpoint: fault eval 19/84 A+B (base 14), WeightBench 0.325 (base 0.255). `ckpt-0416` overfit (11/83) ([sft-v3.md](sft-v3.md)) |
+| RL from the base model (GRPO, 32 steps) | done; 15–16/84 after step 16, stuck rate 15% → 9%; WeightBench on step 32 is finishing (37 of 42 tasks before it was paused) ([rlvr.md](rlvr.md)) |
+| RL from SFT v3 (32 steps) | done; gave the SFT gains back: 13/84, WeightBench 0.262, WRITE track 0.254 → 0.019 |
+| Open models (Sarvam API: deepseekv4.1-flash, glm5.3, glm5.3-flash) | fault eval and WeightBench done; thinking on |
+| Base model with thinking on (fault eval) | running on #1 and #2 |
+| Small models (MiniCPM5-2B, LFM3-1.7B) | scratched by the user at 140 of 400 records; 0 of 68 repaired. Partial records kept apart in `~/ckpt_eval/scrapped_small/` ([evaluation.md](evaluation.md)) |
+| Compute | wind-down: results archived to the owner's Mac, each GPU destroyed once its last run is archived ([infrastructure.md](infrastructure.md)) |
 
 ## Files
 
@@ -46,6 +39,8 @@ generation; H100 #3 = RLVR. Monitor (with the episode explorer, token counts and
 | [rlvr.md](rlvr.md) | GRPO, rewards, leakage guards, the readiness audit, the rollout bug |
 | [evaluation.md](evaluation.md) | eval set, probe, behaviour metrics, scoring, WeightBench |
 | [infrastructure.md](infrastructure.md) | machines by role, generation pipeline, monitor and eval explorer, relay, wind-down archive |
+| [rlvr-speed-audit.md](rlvr-speed-audit.md) | where RL step time goes, and the speed changes in `rl_next/` |
+| [gh200-arm-audit.md](gh200-arm-audit.md) | the ARM (GH200) port audit, stopped by the user |
 | [pitfalls.md](pitfalls.md) | operational lessons |
 
 The full SFT v1 analysis is in [../postmortem-sft-v1.md](../postmortem-sft-v1.md). Time and cost estimates are in
