@@ -392,3 +392,14 @@ Other open-only faults:
   failure reports state plainly that the model is not fixed.
 - **Thinking off is a handicap** for every Qwen run here. Per [timeline.md](timeline.md) (26 Dec, 1:47 p.m.), base with
   thinking on reaches 21/84 on these faults. Those records were not part of this analysis.
+
+## Follow-up (27 Dec): does SFT v3 teach the singular-value scan for A11?
+
+Prompted by eval episode `h1-ckpt-v3rl-0032/A11_qwen3-06b_903000`. There the user's report blamed attention, but the planted rank-2 spike was in `mlp.down_proj` of layers 8, 12 and 13. The model took Qwen3's normal layer-0 `k_norm` values for damage. It then lost 31 calls to a forward hook that raised before `h.remove()` and so stayed attached. It changed nothing.
+
+Scan of `sft3/v3data/train.jsonl` (431 rows; from pack h1g):
+- 45 rows are A11 (9 on qwen3-06b); 34 are kept and 11 failed_hidden. 36 of the 45 call SVD, and 27 run it over every layer. Of the 11 failed rows, 9 never call SVD.
+- The scan usually comes after a norm anomaly (first SVD call around call 7), not as a first sweep of every matrix.
+- Outside A11, only 6 rows run a sweep of every matrix (A3 ×4, A4, E2).
+- 3 A11 rows have the user blame attention. In 2 of them the spike really was in `o_proj`, and the report says "your suspicion was correct". Only 1 (sft2-003804) shows the hunch being wrong: it scans attention first, then `down_proj`, and finds layer 9.
+- So the data teaches the SVD scan, but rarely teaches the model to check past a user's wrong lead.
