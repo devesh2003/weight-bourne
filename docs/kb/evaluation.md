@@ -120,3 +120,10 @@ An earlier 0.332 was wrong: it came from a grep with no model filter. Use the of
 
 `sft/check_format.py` renders training rows with the trainer's encoder and compares the tokens with vLLM's `/tokenize`.
 SFT v1 failed it (about 80 tokens per prompt differed in the tool definition). SFT v2 passed.
+
+### WeightBench: track-mean headline and published closed models (26 Dec)
+- WeightBench's published headline is the **mean of the five track means** (README; matches the official report's baseline 0.189). Our earlier 0.267 / 0.294 were plain means over 42 tasks from `show_scores.py`'s `mean` row.
+- Track-mean, official (flagged = 0), 42 tasks / 38 tasks (no TR02-LOOP): qwen4 base 0.255 / 0.270; ckpt-v3rl-0032 0.262 / 0.294; glm5.3-flash 0.297 / 0.321; deepseekv4.1-flash 0.261 / 0.278; qwen38-27b 0.220 / 0.225; glm5.3 0.210 / 0.210; baseline 0.189 / 0.200; reference 0.878 (32 tasks only).
+- ckpt-v3rl-0032 vs base by track: READ 0.482 vs 0.529, FIX 0.359 vs 0.233, META 0.290 vs 0.189, WRITE 0.019 vs 0.324, SYSTEMS 0.160 vs 0.000.
+- Published in the WeightBench README (Claude Code scaffold, seed 0): GPT-6.1-sol – / 0.568 (38 tasks only), Claude Opus 5.5 0.535 / 0.546, Sonnet 5.5 0.466 / 0.491, Haiku 5.5 0.402 / 0.428, DeepSeek v4-flash 0.215 / 0.232. Different scaffold from ours (WeightBench's command agent), so not strictly like for like.
+- All of it is on `docs/results.html` (monitor `/results`).

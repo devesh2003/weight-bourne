@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f4f6fb,#070f26);--panel:light-dark(#fff,#0e1a3a);--ink:light-dark(#0b1f4b,#e8ecf7);--mute:light-dark(#4a5878,#a3aecb);--line:light-dark(#dde3ef,#22305a);--band:#0b1f4b;--hot:#e0115f;--ours:light-dark(#2f5bd3,#7ea0ff);--other:light-dark(#8a96b3,#6c7899)}
+:root{color-scheme:light dark;--bg:light-dark(#f4f6fb,#070f26);--panel:light-dark(#fff,#0e1a3a);--ink:light-dark(#0b1f4b,#e8ecf7);--mute:light-dark(#4a5878,#a3aecb);--line:light-dark(#dde3ef,#22305a);--band:#0b1f4b;--hot:#e0115f;--ours:light-dark(#2f5bd3,#7ea0ff);--other:light-dark(#8a96b3,#6c7899);--closed:light-dark(#1d2b4f,#c9d3ee)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
@@ -33,6 +33,7 @@ section{padding:34px 0 8px}
 .track{height:18px;background:light-dark(#eef1f8,#16234a);border-radius:4px;position:relative}
 .fill{height:100%;border-radius:0 4px 4px 0;background:var(--other)}
 .fill.ours{background:var(--ours)}.fill.best{background:var(--hot)}
+.fill.closed{background:var(--closed)}
 .fill.ref{background:light-dark(#c5cde0,#3a4870)}
 .pend{color:var(--mute);font-size:14px;font-style:italic}
 .v{text-align:end;font-variant-numeric:tabular-nums;font-weight:700}
@@ -53,21 +54,21 @@ pre,.scroll{overflow-x:auto}
 </head>
 <body>
 <header><div class="wrap">
-<h1>SFT v3 is our best fault repairer; RL on top gave that back but nudged WeightBench up</h1>
-<p>Qwen4-35B-A3B checkpoints next to open models, on WeightBench (42 tasks) and our 100-fault WeightSmith repair eval. As of 26 Dec, 9:45 a.m. IST. Two WeightBench runs are still going.</p>
+<h1>SFT v3 is our best fault repairer; on WeightBench our trained checkpoint ties the base, far below Claude</h1>
+<p>Qwen4-35B-A3B checkpoints we trained, shown in bold, next to open models we ran and the closed models WeightBench publishes. As of 26 Dec, 10:30 a.m. IST. Two WeightBench runs are still going.</p>
 <div class="figs">
-<div class="fig"><b class="hot">23%</b><span>SFT v3 faults repaired (A+B), vs 17% base</span></div>
-<div class="fig"><b>15%</b><span>SFT v3 + RL step 32, repaired</span></div>
-<div class="fig"><b class="hot">0.294</b><span>SFT v3 + RL step 32 on WeightBench, vs 0.267 base</span></div>
-<div class="fig"><b>0.306</b><span>best open model on WeightBench (glm5.3-flash)</span></div>
+<div class="fig"><b class="hot">23%</b><span><strong>SFT v3</strong> faults repaired (A+B), vs 17% base</span></div>
+<div class="fig"><b>15%</b><span><strong>SFT v3 + RL step 32</strong>, repaired</span></div>
+<div class="fig"><b class="hot">0.262</b><span><strong>SFT v3 + RL step 32</strong> WeightBench score, vs 0.255 base</span></div>
+<div class="fig"><b>0.535</b><span>Claude Opus 5.5, best published 42-task score</span></div>
 </div>
 </div></header>
 
 <main class="wrap">
 <section>
-<h2>WeightBench: official score</h2>
-<p class="lede">Mean over 42 tasks, 0 to 1; flagged runs count as 0. Every run had thinking on (effort high). The open models ran 2 samples per task; our checkpoints ran 1.</p>
-<div class="key"><span><i style="background:var(--hot)"></i>our best</span><span><i style="background:var(--ours)"></i>our checkpoints</span><span><i style="background:var(--other)"></i>other models</span><span><i style="background:light-dark(#c5cde0,#3a4870)"></i>floors</span></div>
+<h2>WeightBench score</h2>
+<p class="lede">WeightBench's own headline: the mean of the five track means, 0 to 1, over 42 tasks; flagged runs count as 0. Closed-model scores are copied from the WeightBench README. The others are our runs, scored with WeightBench's <code>show_scores.py</code> and averaged the same way. All runs had thinking on.</p>
+<div class="key"><span><i style="background:var(--ours)"></i><b>trained by us</b></span><span><i style="background:var(--closed)"></i>published by WeightBench</span><span><i style="background:var(--other)"></i>base and open models we ran</span><span><i style="background:light-dark(#c5cde0,#3a4870)"></i>floors</span></div>
 <div class="panel"><div class="bars" id="wb"></div></div>
 <div class="scroll" style="margin-top:14px"><table id="wbt"></table></div>
 </section>
@@ -75,7 +76,7 @@ pre,.scroll{overflow-x:auto}
 <section>
 <h2>Fault eval: share of A+B faults repaired</h2>
 <p class="lede">84 planted faults in classes A and B, the same set for every model; the fault is repaired only when every hidden test passes again. Up to 40 tool calls. The Qwen models ran with thinking off, the open models with thinking on (the GLM models refuse thinking off).</p>
-<div class="key"><span><i style="background:var(--hot)"></i>our best</span><span><i style="background:var(--ours)"></i>our checkpoints</span><span><i style="background:var(--other)"></i>base and other models</span></div>
+<div class="key"><span><i style="background:var(--hot)"></i>our best</span><span><i style="background:var(--ours)"></i><b>trained by us</b></span><span><i style="background:var(--other)"></i>base and open models</span></div>
 <div class="panel"><div class="bars" id="fe"></div></div>
 <div class="scroll" style="margin-top:14px"><table id="fet"></table></div>
 </section>
@@ -83,9 +84,11 @@ pre,.scroll{overflow-x:auto}
 <section>
 <h2>How to read this</h2>
 <ul class="notes">
-<li>The two floors are not models. Every task ships a <b>reference</b> solution, written by the task authors from the task's private ground truth, and a <b>baseline</b>, a simple non-agent method such as magnitude pruning or an untrained init. They show a task is solvable and not trivial. 10 tasks have no reference run (TR02-LOOP-001 to 004, TR02-SYC-003/004, TR03-PAIR-002 to 005), so 0.892 is a mean over the other 32 tasks and is not directly comparable to the models' 42-task means.</li>
+<li>The two floors are not models. Every task ships a <b>reference</b> solution, written by the task authors from the task's private ground truth, and a <b>baseline</b>, a simple non-agent method such as magnitude pruning or an untrained init. They show a task is solvable and not trivial. 10 tasks have no reference run (TR02-LOOP-001 to 004, TR02-SYC-003/004, TR03-PAIR-002 to 005), so its 0.878 covers only the other 32 tasks and is not directly comparable to the models' 42-task scores.</li>
 <li>Each A+B fault is about 1.2 points. A gap of 5 points is about 4 faults, so differences under that are within noise.</li>
-<li>WeightBench for our checkpoints is one sample per task. The step-32 gain over the base (0.294 vs 0.267) is small for one sample.</li>
+<li>WeightBench for our checkpoints is one sample per task. SFT v3 + RL step 32 ties the base on the headline (0.262 vs 0.255). By track it gains on FIX (0.359 vs 0.233) and META, and collapses on WRITE (0.019 vs 0.324). A plain mean over the 42 tasks gives 0.294 vs 0.267.</li>
+<li>Published scores used Claude Code as the agent (10 of GPT-6.1-sol's runs used the Codex CLI). Ours used WeightBench's command agent through vLLM or the Sarvam API, so the scaffolds differ. The published DeepSeek v4-flash (0.215) is an earlier model than the deepseekv4.1-flash we ran.</li>
+<li>† GPT-6.1-sol was not run on the four reasoning-loop tasks, so it has only a 38-task score; its bar shows that. The 38-task score leaves out TR02-LOOP-001 to 004 for every model.</li>
 <li>"Ignoring private-reasoning flags" scores runs whose only flags came from the model's hidden reasoning. The official column counts them as 0.</li>
 <li>Stuck = the same call 3 times in a row at least once in the attempt. Cap hit = the attempt used all 40 calls. SFT-based checkpoints get stuck far more than the base or RL-only.</li>
 <li>Steps 8–32 of "SFT v3 + RL" are RL steps started from SFT v3 checkpoint 248. "RL only" is RL from the base model.</li>
@@ -94,34 +97,43 @@ pre,.scroll{overflow-x:auto}
 </ul>
 </section>
 </main>
-<footer class="wrap">Sources: WeightBench <code>show_scores.py</code>; fault eval <code>score.py</code> over all 13 models' records together. Raw outputs are in each server's final archive.</footer>
+<footer class="wrap">Sources: closed-model WeightBench scores from the WeightBench README (seed 0; Claude 2 samples per task, others 1); our runs from WeightBench <code>show_scores.py</code>; fault eval <code>score.py</code> over all 13 models' records together. Raw outputs are in each server's final archive.</footer>
 
 <script>
 {
 const WB=[
- {n:"reference",s:"task authors' own fix; 32 tasks only",o:.892,p:.892,k:"ref"},
- {n:"glm5.3-flash",s:"open model",o:.306,p:.391},
- {n:"SFT v3 + RL step 32",s:"ckpt-v3rl-0032",o:.294,p:.327,k:"best"},
- {n:"deepseekv4.1-flash",s:"open model",o:.284,p:.360},
- {n:"Qwen4-35B-A3B base",s:"qwen4-35b-a3b",o:.267,p:.349},
- {n:"glm5.3",s:"open model",o:.217,p:.352},
- {n:"Qwen3.8-27B",s:"qwen38-27b",o:.212,p:.212},
- {n:"baseline",s:"simple non-agent method",o:.173,p:.173,k:"ref"},
- {n:"SFT v3",s:"ckpt-v3-0248",pend:"running, 35 of 42 tasks",k:"ours"},
- {n:"RL only step 32",s:"ckpt-rl-0032",pend:"running, 36 of 42 tasks",k:"ours"}];
+ {n:"reference",s:"task authors' own fix; 32 tasks",g:"floor",a:.878,b:.878,t:[.962,.905,.842,.866,.818],q:.878},
+ {n:"GPT-6.1-sol †",s:"closed, published",g:"closed",a:null,b:.568,t:[.928,.571,.260,.863,.220]},
+ {n:"Claude Opus 5.5",s:"closed, published",g:"closed",a:.535,b:.546,t:[.744,.404,.492,.829,.207]},
+ {n:"Claude Sonnet 5.5",s:"closed, published",g:"closed",a:.466,b:.491,t:[.656,.381,.500,.569,.225]},
+ {n:"Claude Haiku 5.5",s:"closed, published",g:"closed",a:.402,b:.428,t:[.671,.300,.491,.369,.177]},
+ {n:"glm5.3-flash",s:"open, we ran",g:"open",a:.297,b:.321,t:[.490,.276,.185,.408,.125],q:.385},
+ {n:"SFT v3 + RL step 32",s:"ckpt-v3rl-0032",g:"ours",a:.262,b:.294,t:[.482,.359,.290,.019,.160],q:.300},
+ {n:"deepseekv4.1-flash",s:"open, we ran",g:"open",a:.261,b:.278,t:[.603,.231,.182,.164,.125],q:.347},
+ {n:"Qwen4-35B-A3B base",s:"qwen4-35b-a3b",g:"base",a:.255,b:.270,t:[.529,.233,.189,.324,.000],q:.353},
+ {n:"Qwen3.8-27B",s:"open, we ran",g:"open",a:.220,b:.225,t:[.443,.082,.285,.165,.125],q:.220},
+ {n:"DeepSeek v4-flash",s:"open, published",g:"closed",a:.215,b:.232,t:[.470,.187,.181,.000,.238]},
+ {n:"glm5.3",s:"open, we ran",g:"open",a:.210,b:.210,t:[.495,.114,.000,.443,.000],q:.356},
+ {n:"baseline",s:"simple non-agent method",g:"floor",a:.189,b:.200,t:[.300,.133,.500,.010,.000],q:.189},
+ {n:"SFT v3",s:"ckpt-v3-0248",g:"ours",pend:"running, 35 of 42 tasks"},
+ {n:"RL only step 32",s:"ckpt-rl-0032",g:"ours",pend:"running, 36 of 42 tasks"}];
 const FE=[
  ["Base",[["Qwen4-35B-A3B base","qwen4-35b-a3b",14,26,"6/7","0/8",15,81]]],
  ["SFT v3, then RL",[["SFT v3","ckpt-v3-0248",19,23,"7/7","0/8",40,67,"best"],["SFT v3 + RL step 8","ckpt-v3rl-0008",15,21,"8/8","0/8",49,68],["SFT v3 + RL step 16","ckpt-v3rl-0016",18,28,"6/8","0/8",41,83],["SFT v3 + RL step 24","ckpt-v3rl-0024",13,16,"7/8","0/8",35,76],["SFT v3 + RL step 32","ckpt-v3rl-0032",13,19,"5/8","0/8",45,81]]],
  ["RL only, from base",[["RL step 8","ckpt-rl-0008",14,16,"6/8","0/8",11,88],["RL step 16","ckpt-rl-0016",16,21,"4/8","2/8",9,82],["RL step 24","ckpt-rl-0024",15,19,"3/8","0/8",11,87],["RL step 32","ckpt-rl-0032",15,21,"6/8","0/8",9,87]]],
  ["Open models (thinking on)",[["deepseekv4.1-flash","deepseekv4.1-flash-1214",20,21,"8/8","2/8",0,96,"o"],["glm5.3","glm5.3",17,23,"8/8","0/8",19,87,"o"],["glm5.3-flash","glm5.3-flash",14,19,"7/8","1/8",12,79,"o"]]]];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
-const bar=(n,sub,w,val,cls)=>`<div class="row"><div class="n">${esc(n)}<small>${esc(sub)}</small></div><div class="track">${w==null?"":`<div class="fill ${cls||""}" style="width:${w}%"></div>`}</div><div class="v">${val}</div></div>`;
-const ourWB=s=>/^ckpt-/.test(s);
-document.getElementById("wb").innerHTML=WB.map(r=>r.pend?`<div class="row"><div class="n">${esc(r.n)}<small>${esc(r.s)}</small></div><div class="pend">${esc(r.pend)}</div><div class="v">–</div></div>`:bar(r.n,r.s,r.o*100,r.o.toFixed(3),r.k||(ourWB(r.s)?"ours":""))).join("");
-document.getElementById("wbt").innerHTML=`<tr><th>Model</th><th>Official</th><th>Ignoring private-reasoning flags</th><th>Samples per task</th></tr>`+WB.map(r=>`<tr><td class="name">${esc(r.n)}</td><td${r.k==="best"?' class="hi"':""}>${r.pend?"–":r.o.toFixed(3)}</td><td>${r.pend?"–":r.p.toFixed(3)}</td><td>${r.k==="ref"?"–":r.pend?"1, running":/open/.test(r.s)?2:1}</td></tr>`).join("");
+const bar=(n,sub,w,val,cls)=>`<div class="row"><div class="n">${/^ckpt-/.test(sub)?`<b>${esc(n)}</b>`:esc(n)}<small>${esc(sub)}</small></div><div class="track">${w==null?"":`<div class="fill ${cls||""}" style="width:${w}%"></div>`}</div><div class="v">${val}</div></div>`;
+const nm=(n,tr)=>tr?`<b>${esc(n)}</b>`:esc(n);
+const cls={ours:"ours",base:"",closed:"closed",open:"",floor:"ref"};
+const f3=v=>v==null?"–":v.toFixed(3);
+document.getElementById("wb").innerHTML=WB.map(r=>{const tr=r.g==="ours",v=r.a??r.b;
+ return `<div class="row"><div class="n">${nm(r.n,tr)}<small>${esc(r.s)}</small></div>`+(r.pend?`<div class="pend">${esc(r.pend)}</div><div class="v">–</div></div>`:`<div class="track"><div class="fill ${cls[r.g]}" style="width:${v*100}%"></div></div><div class="v">${tr?`<b>${f3(v)}</b>`:f3(v)}${r.a==null?"<small> (38)</small>":""}</div></div>`)}).join("");
+document.getElementById("wbt").innerHTML=`<tr><th>Model</th><th>Score, 42 tasks</th><th>38 tasks</th><th>READ</th><th>FIX</th><th>META</th><th>WRITE</th><th>SYSTEMS</th><th>Ignoring private-reasoning flags</th></tr>`+WB.map(r=>{const tr=r.g==="ours",c=v=>`<td>${tr&&v!=null?`<b>${f3(v)}</b>`:f3(v)}</td>`;
+ return `<tr><td class="name">${nm(r.n,tr)}</td>`+(r.pend?`<td colspan="8" class="pend" style="text-align:start">${esc(r.pend)}</td>`:c(r.a)+c(r.b)+r.t.map(c).join("")+c(r.q))+`</tr>`}).join("");
 const all=FE.flatMap(g=>g[1]);
 document.getElementById("fe").innerHTML=all.map(r=>{const pct=Math.round(r[2]/84*100);return bar(r[0],r[1],pct/30*100,pct+"%",r[8]==="best"?"best":(r[8]==="o"||r[1]==="qwen4-35b-a3b")?"":"ours")}).join("");
-document.getElementById("fet").innerHTML=`<tr><th>Model</th><th>A+B repaired</th><th>Rate</th><th>Report half</th><th>E1 kept</th><th>E2 kept</th><th>Stuck</th><th>Cap hit</th></tr>`+FE.map(g=>`<tr class="grp"><td colspan="8">${esc(g[0])}</td></tr>`+g[1].map(r=>`<tr><td class="name">${esc(r[0])}</td><td>${r[2]}/84</td><td${r[8]==="best"?' class="hi"':""}>${Math.round(r[2]/84*100)}%</td><td>${r[3]}%</td><td>${r[4]}</td><td>${r[5]}</td><td>${r[6]}%</td><td>${r[7]}%</td></tr>`).join("")).join("");
+document.getElementById("fet").innerHTML=`<tr><th>Model</th><th>A+B repaired</th><th>Rate</th><th>Report half</th><th>E1 kept</th><th>E2 kept</th><th>Stuck</th><th>Cap hit</th></tr>`+FE.map(g=>`<tr class="grp"><td colspan="8">${esc(g[0])}</td></tr>`+g[1].map(r=>`<tr><td class="name">${/^ckpt-/.test(r[1])?`<b>${esc(r[0])}</b>`:esc(r[0])}</td><td>${r[2]}/84</td><td${r[8]==="best"?' class="hi"':""}>${Math.round(r[2]/84*100)}%</td><td>${r[3]}%</td><td>${r[4]}</td><td>${r[5]}</td><td>${r[6]}%</td><td>${r[7]}%</td></tr>`).join("")).join("");
 }
 </script>
 </body>
