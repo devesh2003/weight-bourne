@@ -66,9 +66,12 @@ pre { background: var(--surface-0); border: 1px solid var(--border); border-radi
 </head>
 <body>
 <div class="viz-root">
-  <h1>weight-bourne · live runs</h1>
+  <div style="display:flex;gap:14px;align-items:baseline;flex-wrap:wrap"><h1>weight-bourne · live runs</h1><a id="eplink" href="episodes">Episodes explorer →</a></div>
   <div class="sub" id="stamp">loading…</div>
   <div class="grid" id="hosts"></div>
+  <div class="grid">
+    <div class="card" id="sft3c" style="display:none"></div>
+  </div>
   <div class="grid">
     <div class="card" id="sft"><h2>SFT training</h2><div class="empty">no training run found yet</div></div>
     <div class="card" id="sft2c" style="display:none"></div>
@@ -81,9 +84,12 @@ pre { background: var(--surface-0); border: 1px solid var(--border); border-radi
   <div class="grid">
     <div class="card" id="pipe"><h2>After SFT: eval → self-play → SFT on good episodes → RLVR</h2><div class="empty">pipeline not started</div></div>
   </div>
+  <details id="donebox" style="margin-top:18px"><summary style="cursor:pointer;font-weight:600">Done <span class="sub" id="donecount"></span></summary>
+    <div class="grid" id="done" style="margin-top:10px"></div></details>
 </div>
 <script>
 const $ = s => document.querySelector(s);
+$("#eplink").href = "episodes" + location.search;
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const f3 = x => x == null ? "–" : Number(x).toFixed(3);
 
@@ -139,7 +145,7 @@ function hostCard(name, h, now) {
 function sft(t, where) {
   const m = t.metrics || [], first = m[0], last = m[m.length - 1];
   const pct = t.steps ? Math.round(100 * t.step / t.steps) : 0;
-  let html = `<h2>SFT training <span class="sub">· ${esc(where)} · ${t.running ? '<span class="st-running">● running</span>' : 'not running'}</span></h2>
+  let html = `<h2>${esc(t.run || "SFT")} training <span class="sub">· ${esc(where)} · ${t.running ? '<span class="st-running">● running</span>' : 'not running'}</span></h2>
     <div class="tiles">
       <div class="tile"><div class="v">${t.step ?? "–"} / ${t.steps ?? "–"}</div><div class="k">optimizer steps (4 examples each)</div></div>
       <div class="tile"><div class="v">${esc(t.remaining ?? "–")}</div><div class="k">left at ${esc(t.rate ?? "–")}</div></div>
@@ -177,8 +183,9 @@ function evalCard(e, where) {
     <h2 style="margin-top:18px">Behaviour <span class="sub">· per attempt, from the transcripts</span></h2>
     <div class="sub">repeat = a call identical to the one before · stuck = the same call 3× in a row · recover = after an error, a different call that runs · err→err = an error right after an error · cap hit = used every call</div>
     <div class="tablewrap"><table style="margin-top:10px"><tr><th>model</th><th class="n">calls</th><th class="n">error rate</th><th class="n">1st error</th><th class="n">repeat</th><th class="n">stuck</th><th class="n">recover</th><th class="n">err→err</th><th class="n">cap hit</th></tr>${brows}</table></div>`;
-  lineChart($("#evalchart"), [{name: "repair rate %", color: "var(--series-1)",
-    pts: names.filter(n => n.startsWith("ckpt") || n === "qwen4-35b-a3b").map(n => [n.startsWith("ckpt") ? +n.slice(5) : 0, e.models[n].scored ? 100 * e.models[n].kept / e.models[n].scored : 0])
+  // the chart is SFT v1's checkpoints (full eval); probe runs (pilot, ablation, v2) are in the table, on 13-25 faults only
+  lineChart($("#evalchart"), [{name: "repair rate % (SFT v1 checkpoints)", color: "var(--series-1)",
+    pts: names.filter(n => /^ckpt-\d+$/.test(n) || n === "qwen4-35b-a3b").map(n => [n.startsWith("ckpt") ? +n.slice(5) : 0, e.models[n].scored ? 100 * e.models[n].kept / e.models[n].scored : 0])
       .filter((p, i, a) => names.length)}], "examples trained (0 = base)");
 }
 
@@ -188,14 +195,15 @@ function benchCard(b, where) {
   const order = {running: 0, failed: 1, queued: 2, done: 3};
   T.sort((a, b) => order[a[1].state] - order[b[1].state] || a[0].localeCompare(b[0]));
   const icon = {done: "✓", running: "●", failed: "✕", queued: "○"};
-  $("#bench").innerHTML = `<h2>WeightBench · qwen4-35b-a3b base <span class="sub">· ${esc(where)}</span></h2>
+  const finished = !b.running_session && !c("running") && !c("queued");
+  $("#bench").innerHTML = `<h2>WeightBench · qwen4-35b-a3b base <span class="sub">· ${esc(where)}${finished ? " · finished, not running" : ""}</span></h2>
     <div class="tiles"><div class="tile"><div class="v">${c("done")} / ${b.total}</div><div class="k">tasks done</div></div>
       <div class="tile"><div class="v">${c("running")}</div><div class="k">running</div></div>
       <div class="tile"><div class="v">${c("queued")}</div><div class="k">queued</div></div>
       <div class="tile"><div class="v">${c("failed")}</div><div class="k">failed (rerun later)</div></div>
       <div class="tile"><div class="v">${f3(mean)}</div><div class="k">mean score so far (flagged = 0)</div></div></div>
     <div class="bar"><div style="width:${Math.round(100 * c("done") / Math.max(1, b.total))}%"></div></div>
-    <div class="sub">${b.vllm ? `vLLM: ${b.vllm.running} running, ${b.vllm.waiting} waiting, KV ${Math.round(100 * b.vllm.kv)}%` : "vLLM not reachable"}</div>
+    <div class="sub">${finished ? "vLLM on this machine now serves other jobs" : b.vllm ? `vLLM: ${b.vllm.running} running, ${b.vllm.waiting} waiting, KV ${Math.round(100 * b.vllm.kv)}%` : "vLLM not reachable"}</div>
     <div class="scroll tablewrap" style="margin-top:10px"><table><tr><th>task</th><th>state</th><th class="n">score</th><th>note</th></tr>
     ${T.map(([k, v]) => `<tr><td class="mono">${esc(k)}</td><td class="st st-${v.state}">${icon[v.state]} ${v.state}${v.since ? " since " + v.since : v.at ? " " + v.at : ""}</td>
       <td class="n">${v.state === "done" ? f3(v.score) + (v.score !== v.raw ? ` <span class="sub">(${f3(v.raw)})</span>` : "") : "–"}</td><td class="sub">${esc(v.note || "")}</td></tr>`).join("")}</table></div>`;
@@ -222,11 +230,37 @@ function sft2Card(list) {     // recovery data for SFT v2 (gen_recovery.py), one
     <td>${s.running ? "running" : '<span class="st-stale">stopped</span>'}</td></tr>`).join("");
   const outc = list.map(([n, s]) => `${esc(n)}: ${Object.entries(s.by_outcome).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${esc(k)} ${v}`).join(" · ")}`).join("<br>");
   const gate = list.find(([, s]) => s.gate);
-  el.innerHTML = `<h2>SFT v2 data <span class="sub">· base model correcting SFT v1 checkpoints, on fresh training faults</span></h2>
+  el.innerHTML = `<h2>SFT v2 data <span class="sub">· base model only (its own repairs, takeovers from SFT v1 checkpoints) · finished 24 Dec 06:00 · <a href="episodes${esc(location.search)}#ds=sft2">browse the episodes →</a></span></h2>
     <div class="sub">${tot[0]} / ${tot[2]} episodes · ${tot[1]} kept repairs · ${tot[3]} in the last 30 min</div>
     <div class="tablewrap"><table style="margin-top:10px"><tr><th>machine</th><th class="n">episodes</th><th class="n">kept</th><th class="n">rate</th><th class="n">hand-offs</th><th class="n">loop resamples</th><th class="n">last 30 min</th><th>state</th></tr>${rows}</table></div>
     <div class="sub" style="margin-top:8px">${outc}</div>
     ${gate ? `<h2 style="margin-top:14px">Data gate</h2><pre class="mono" style="white-space:pre-wrap">${esc(gate[1].gate.join ? gate[1].gate.join("\n") : gate[1].gate)}</pre>` : ""}`;
+}
+
+function sft3Card(list) {     // SFT v3 data: guided generation, per mode across machines
+  const el = $("#sft3c"); el.style.display = "";
+  const M = {}, add = (m, k, v) => { M[m] = M[m] || {}; M[m][k] = (M[m][k] || 0) + (v || 0); };
+  for (const [, s] of list) for (const [m, c] of Object.entries(s.by_mode)) for (const [k, v] of Object.entries(c)) add(m, k, v);
+  const tot = k => Object.values(M).reduce((a, c) => a + (c[k] || 0), 0), pc = (a, b) => b ? Math.round(100 * a / b) + "%" : "–";
+  const what = {expert: "base model alone", guided: "hinted from the start", gtakeover: "base model, hinted after it fails"};
+  const rows = ["guided", "gtakeover", "expert"].filter(m => M[m]).map(m => { const c = M[m]; return `<tr><td>${esc(m)} <span class="sub">${what[m] || ""}</span></td>
+    <td class="n">${c.episodes}</td><td class="n">${c.kept || 0}</td><td class="n">${pc(c.kept || 0, c.episodes)}</td><td class="n">${c.guided || 0}</td><td class="n">${c.escalated || 0}</td>
+    <td class="n">${c.leak_resamples || 0}</td><td class="n">${c.abandoned || 0}</td><td class="n">${c.last_30min || 0}</td></tr>`; }).join("");
+  const run = list.map(([n, s]) => `${esc(n)}: ${s.running ? '<span class="st-running">● generating</span>' : '<span class="st-stale">stopped</span>'}`).join(" · ");
+  const gate = list.find(([, s]) => s.gate);
+  el.innerHTML = `<h2>SFT v3 data <span class="sub">· the script knows the route, the base model writes every turn · hints never saved · <a href="episodes${esc(location.search)}">browse the episodes →</a></span></h2>
+    <div class="sub">${run} · ${tot("episodes")} / ${list.reduce((a, [, s]) => a + s.planned, 0)} episodes · ${tot("kept")} kept repairs · ${tot("last_30min")} in the last 30 min</div>
+    <div class="tablewrap"><table style="margin-top:10px"><tr><th>mode</th><th class="n">episodes</th><th class="n">kept</th><th class="n">rate</th><th class="n">hints used</th><th class="n">hints escalated</th><th class="n">leak resamples</th><th class="n">abandoned</th><th class="n">last 30 min</th></tr>${rows}</table></div>
+    <div class="sub" style="margin-top:8px">The question for SFT v3: is the kept rate of the hinted modes above the base model alone (expert)?</div>
+    ${gate ? `<h2 style="margin-top:14px">Data gate</h2><pre class="mono" style="white-space:pre-wrap">${esc(gate[1].gate.join ? gate[1].gate.join("\n") : gate[1].gate)}</pre>` : ""}`;
+}
+
+// A finished card moves into the collapsed "Done" section at the bottom, and back if it starts again.
+function place(id, done) {
+  const el = document.getElementById(id); if (!el) return;
+  if (!el.dataset.home) el.dataset.home = el.parentElement.id || (el.parentElement.id = "home-" + id);
+  const to = done ? $("#done") : document.getElementById(el.dataset.home);
+  if (el.parentElement !== to) to.appendChild(el);
 }
 
 function pipeCard(p, where) {
@@ -249,18 +283,24 @@ async function tick() {
   try {
     const d = await (await fetch("api/status" + location.search)).json();
     $("#stamp").textContent = `refreshes every 30 s · page loaded ${new Date().toLocaleTimeString()}`;
-    const sft2s = [];
+    const sft2s = [], sft3s = []; let trainRunning = false, benchDone = true, sawBench = false;
     $("#hosts").innerHTML = Object.entries(d.hosts).map(([n, h]) => hostCard(n, h, d.now)).join("");
     for (const [n, h] of Object.entries(d.hosts)) {
       const short = n.split(" (")[0];
-      if (h.training) sft(h.training, short);
+      if (h.training && (!trainRunning || h.training.running)) { sft(h.training, short); trainRunning = trainRunning || h.training.running; }
       if (h.ckpt_eval && Object.keys(h.ckpt_eval.models).some(k => h.ckpt_eval.models[k].attempts)) evalCard(h.ckpt_eval, short);
-      if (h.bench) benchCard(h.bench, short);
+      if (h.bench) { benchCard(h.bench, short); sawBench = true; benchDone = benchDone && !h.bench.running_session && !Object.values(h.bench.tasks).some(v => v.state === "running" || v.state === "queued"); }
       if (h.rl) rlCard(h.rl, short);
       if (h.pipeline) pipeCard(h.pipeline, short);
       if (h.sft2) sft2s.push([short, h.sft2]);
+      if (h.sft3) sft3s.push([short, h.sft3]);
     }
     if (sft2s.length) sft2Card(sft2s);
+    if (sft3s.length) sft3Card(sft3s);
+    place("sft", !trainRunning);
+    place("sft2c", sft2s.length && !sft2s.some(([, s]) => s.running));
+    place("bench", sawBench && benchDone);
+    const n = $("#done").children.length; $("#donecount").textContent = n ? `· ${n} finished, click to show` : "";
   } catch (e) { $("#stamp").textContent = "monitor server not answering: " + e; }
 }
 tick(); setInterval(tick, 30000);

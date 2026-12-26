@@ -56,7 +56,7 @@ def stats(rows, eval_set, max_tokens, tpc):
                     aft2 = True
         s["after_error_rows"] += aft1; s["after_2_errors_rows"] += aft2; s["long_rows"] += len(cs) >= 20
         src = (r.get("metadata") or {}).get("source", "")
-        s["model_generated"] += not src.startswith(("scripted", "v1")) and src != "synthetic-repeat"
+        s["model_generated"] += not src.startswith(("script", "v1")) and src != "synthetic-repeat"   # "script" also covers "scripted"
         s["eval_faults"] += (r.get("metadata") or {}).get("fault") in eval_set
         h = hashlib.sha256(json.dumps(m, sort_keys=True, default=str).encode()).hexdigest()
         s["duplicates"] += h in seen; seen.add(h)

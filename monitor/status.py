@@ -39,17 +39,21 @@ def gpu():
     return dict(name=name, util=int(util), used_gb=round(int(used) / 1024, 1), total_gb=round(int(total) / 1024, 1))
 
 
-def training():
-    log, d = f"{H}/train/train.log", f"{H}/train/out"
-    if not os.path.exists(log) and not os.path.isdir(d):
+RUNS = [("SFT v3", "sft3/v3/train.log", "sft3/v3/out"), ("SFT v2", "sft2/v2/train.log", "sft2/v2/out"), ("SFT v1", "train/train.log", "train/out")]
+
+
+def training():                # the most recent training run on this machine
+    have = [(os.path.getmtime(f"{H}/{l}"), n, f"{H}/{l}", f"{H}/{o}") for n, l, o in RUNS if os.path.exists(f"{H}/{l}")]
+    if not have:
         return None
+    _, run, log, d = max(have)
     lines = tail(log, 3000, 3_000_000)
     bars = [m for l in lines for m in re.finditer(r"(\d+)/(\d+) \[([\d:]+)<([\d:?]+),\s*([\d.?]+)\s*(s/it|it/s)", l)]
     total = [int(m.group(1)) for l in lines for m in [re.search(r"Total steps = (\d+)", l)] if m]
     most = total[-1] if total else max((int(m.group(2)) for m in bars), default=0)   # the training bar, not eval/tokenize bars
     prog = next((m for m in reversed(bars) if int(m.group(2)) == most), None)
     losses = [json.loads(m.group(0).replace("'", '"')) for l in lines for m in [re.search(r"\{'loss'.*?\}", l)] if m][-1:]
-    return dict(running="train" in sh("tmux ls -F '#S'").split("\n"),
+    return dict(run=run, running="train" in sh("tmux ls -F '#S'").split("\n"),
                 step=int(prog.group(1)) if prog else None, steps=int(prog.group(2)) if prog else None,
                 elapsed=prog.group(3) if prog else None, remaining=prog.group(4) if prog else None,
                 rate=(prog.group(5) + " " + prog.group(6)) if prog else None,
@@ -156,10 +160,29 @@ def sft2():                    # SFT v2 data generation (rl/gen_recovery.py) and
     gate = tail(f"{H}/sft2/audit.log", 16) if os.path.exists(f"{H}/sft2/audit.log") else None
     return dict(episodes=len(eps), planned=1200, kept=sum(x["outcome"] == "kept" for x in eps), by_mode=by("mode"), by_outcome=by("outcome"),
                 last_30min=sum(x["recent"] for x in eps), handoffs=sum(x["handoff"] for x in eps), loop_resamples=sum(x["resamples"] for x in eps),
-                running="gen" in sh("tmux ls -F '#S'").split("\n"), gate=gate, log=tail(f"{H}/sft2/gen.log", 6))
+                running=bool(sh("pgrep -f 'gen_recovery[.]py run.*sft2/gen'")), gate=gate, log=tail(f"{H}/sft2/gen.log", 6))
+
+
+def sft3():                    # SFT v3 data: guided generation (hints from WeightSmith's solve(), the base model writes every turn)
+    d = f"{H}/sft3/gen/eps"
+    if not os.path.isdir(d):
+        return None
+    now, by = time.time(), collections.defaultdict(collections.Counter)
+    for f in glob.glob(f"{d}/*.json"):
+        try:
+            e = json.load(open(f))
+        except ValueError:
+            continue
+        m, o, g = (e.get("plan") or {}).get("mode"), (e.get("metadata") or {}).get("outcome"), e.get("guide") or {}
+        c = by[m]; c["episodes"] += 1; c["kept"] += o == "kept"; c["last_30min"] += now - os.path.getmtime(f) < 1800
+        c["guided"] += bool(g.get("used")); c["escalated"] += g.get("escalated_at") is not None; c["leak_resamples"] += e.get("leak_resamples", 0)
+        c["abandoned"] += o == "abandoned"
+    gate = tail(f"{H}/sft3/v3/audit.log", 16) if os.path.exists(f"{H}/sft3/v3/audit.log") else None
+    return dict(planned=1200, by_mode={k: dict(v) for k, v in by.items()}, running=bool(sh("pgrep -f 'gen_recovery[.]py run.*sft3/gen'")),
+                gate=gate, log=tail(f"{H}/sft3/gen.log", 6))
 
 
 up = float(open("/proc/uptime").read().split()[0])
 print(json.dumps(dict(time=time.strftime("%H:%M:%S UTC", time.gmtime()), uptime_h=round(up / 3600, 2), gpu=gpu(),
                       sessions=[s for s in sh("tmux ls -F '#S'").split("\n") if s],
-                      training=training(), bench=bench(), ckpt_eval=ckpt_eval(), rl=rl(), pipeline=pipeline(), sft2=sft2())))
+                      training=training(), bench=bench(), ckpt_eval=ckpt_eval(), rl=rl(), pipeline=pipeline(), sft2=sft2(), sft3=sft3())))

@@ -11,7 +11,7 @@ EV_TOOLS = [json.loads(json.dumps(sandbox.TOOL, sort_keys=True))]          # exa
 
 
 def post(b):
-    return json.load(urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8000/tokenize", json.dumps(b).encode(), {"Content-Type": "application/json"}), timeout=600))
+    return json.load(urllib.request.urlopen(urllib.request.Request(os.environ.get("TOKENIZE_URL", "http://127.0.0.1:8000") + "/tokenize", json.dumps(b).encode(), {"Content-Type": "application/json"}), timeout=600))
 
 
 def as_eval(msgs):

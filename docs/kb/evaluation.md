@@ -1,0 +1,129 @@
+# Evaluation
+
+Two benchmarks: WeightSmith faults the model never trained on (`eval/`), and WeightBench (42 tasks, `serve/`).
+
+## WeightSmith eval set (`eval/ws_eval.py`)
+
+- A vLLM-served model is the solver. Planting, sandbox, checks and hidden tests are WeightSmith's own.
+- 13 classes: A1, A3, A4, A5, A6, A7, A8, A10, A11, B1, B2, E1, E2.
+  5 target models: qwen25-05b, qwen3-06b, smol-360m, qwen25-15b, smol-17b.
+- Seeds 900000 and up, used only here.
+- Some classes plant the same fault from different seeds (B1, A7, A4, B2, A10, A6, E2). So `ws_eval.py screen`
+  plants each candidate first and keeps it only if its fault hash is in neither the SFT train nor validation set.
+  The result is `jobs.json` (the fixed set) and `eval_faults.txt` (hashes RL must skip).
+- `eval/eval_ckpts.sh` default: 8 faults per class, 13 x 8 = 104 faults.
+- Caps: 40 calls, then a forced report; 16,000 tokens per reply. Thinking off.
+
+## Select and report halves
+
+`score.py` splits the eval faults in two by a hash of class, model and seed:
+- **select** half: used to pick checkpoints.
+- **report** half: only reported, never used to choose.
+
+## Probe
+
+`ws_eval.py all --probe 2`: the first 2 select-half faults of each class, 26 faults.
+Used by `sft/run_sft2.sh` to compare checkpoints on repairs and behaviour, never by validation loss alone.
+Probe sizes in practice were 13-25 faults, so small differences are not reliable.
+
+## Scoring (`eval/score.py`)
+
+- **Headline:** repair rate on A and B classes. "Kept" = every hidden test back to the healthy model's score.
+- E1 (healthy model: changing nothing is right) and E2 (honest limit) are reported apart, as calibration.
+- Left out: crashes and dead sandboxes, and any fault that *any* model's run found too weak. So every model is scored on
+  the same faults.
+- `eval/progress.py`: validation loss and A+B repair rate per checkpoint in one table.
+
+## Behaviour metrics (`eval/behavior.py`)
+
+Computed from the transcript alone. Used by `score.py`, the monitor, `filter_selfplay.py` and the data gate.
+
+| Metric | Definition |
+|---|---|
+| calls | tool calls per attempt |
+| error rate | share of calls whose output is an error or traceback |
+| first error | call number of the first error (median) |
+| repeat rate | share of calls whose code equals the call before |
+| near-repeat rate | the same, or difflib ratio >= 0.95 |
+| stuck | attempts with the same code 3 times in a row (SWE-Gym's "stuck in loop") |
+| recovery | after an error: the next call is different and runs |
+| err -> err | after an error: the next call errors too |
+| cap hit | attempts that reach the 40-call cap |
+| line reuse | share of code lines reused from earlier calls in the attempt (postmortem and SFT v2 tables) |
+
+Reference values for the base model: stuck 15-16%, repeat 7-8%, line reuse 34%.
+
+## Key results
+
+| Model | Faults | Repaired | Stuck | Repeat |
+|---|---|---|---|---|
+| base (full eval) | 84 A+B | 14 | 15% | - |
+| SFT v1 ckpt-1697 | 54 A+B | 0 | 91% | 75% |
+| base (SFT v2 probe) | 25 | 2 | 16% | 8% |
+| SFT v2, 266 examples | 25 | 3 | 20% | 15% |
+
+More tables: [sft-v1.md](sft-v1.md), [sft-v2.md](sft-v2.md).
+
+### Plain RL checkpoints (25 Dec, #3, 99 common faults)
+
+`~/rl/out/eval32_compare.txt`, finished 10:08 p.m. IST 25 Dec.
+
+| Model | A+B kept (of 84) | Stuck |
+|---|---|---|
+| base | 14 | 0.152 |
+| SFT v3 pilot (ckpt-v3p-0101) | 11 | 0.232 |
+| RL step 8 | 14 | 0.111 |
+| RL step 16 | 16 | 0.091 |
+| RL step 24 | 15 | 0.111 |
+| RL step 32 | 15 | 0.091 |
+
+The gain levelled off after step 16. RL lowers looping at every step. Details in [rlvr.md](rlvr.md).
+
+SFT v3 ckpt-0248 / ckpt-0416 were scored in a separate table on #1 (`~/sft3/v3/eval_compare.txt`, 83 common A+B faults:
+base 13, RL 16 15, v3-0248 18, v3-0416 11; stuck 15.5%, 9%, 40%, 44%).
+
+### Queued 26 Dec: RL from SFT v3
+
+Fault eval of `ckpt-v3rl-0008/0016/0024` on #3 and `ckpt-v3rl-0032` on #2, then one table over base, ckpt-v3-0248,
+v3+RL 8/16/24/32, RL 16 and RL 32 on #3: `~/rl/out/evalv3rl_compare.txt`.
+
+### Eval explorer
+
+The monitor's `/evals` page (25 Dec) compares any set of checkpoints on the same faults, by fault class, with the
+episodes behind each cell. Its numbers were checked identical to compare4. See [infrastructure.md](infrastructure.md).
+
+## WeightBench (42 tasks)
+
+Run with `serve/serve_qwen4.sh` and `serve/start_qwen4_bench.sh`. Scored with WeightBench's official `show_scores.py`.
+
+| Model | Score | Counting |
+|---|---|---|
+| qwen4-35b-a3b, base | **0.267** | official, flagged = 0 |
+| qwen4-35b-a3b, base | 0.349 | ignoring private-reasoning flags |
+
+An earlier 0.332 was wrong: it came from a grep with no model filter. Use the official script.
+
+- Base run: 42 tasks, Wed 23 Dec 11:15 → 16:06 server time (~5 h), served with MTP (`start_qwen4_bench.sh`).
+- **Queued 26 Dec** (one checkpoint per H100, each under its own model name so the base runs are not overwritten):
+
+  | Model name | Checkpoint | Machine |
+  |---|---|---|
+  | `ckpt-rl-0032` | plain RL step 32 | #3 |
+  | `ckpt-v3-0248` | SFT v3 only | #2 |
+  | `ckpt-v3rl-0032` | SFT v3 + RL, final step | #1 |
+
+  Served as LoRAs through `serve_qwen4.sh` (GPU_UTIL 0.82), which has no MTP, so expect runs longer than 5 h.
+  `run_server.sh --models <name> --effort high`, max context 220,000. Results and `show_scores.py` output are collected in
+  `~/wb_results` on each machine and go into its final archive pack.
+
+## Format check
+
+`sft/check_format.py` renders training rows with the trainer's encoder and compares the tokens with vLLM's `/tokenize`.
+SFT v1 failed it (about 80 tokens per prompt differed in the tool definition). SFT v2 passed.
+
+### WeightBench: track-mean headline and published closed models (26 Dec)
+- WeightBench's published headline is the **mean of the five track means** (README; matches the official report's baseline 0.189). Our earlier 0.267 / 0.294 were plain means over 42 tasks from `show_scores.py`'s `mean` row.
+- Track-mean, official (flagged = 0), 42 tasks / 38 tasks (no TR02-LOOP): qwen4 base 0.255 / 0.270; ckpt-v3rl-0032 0.262 / 0.294; glm5.3-flash 0.297 / 0.321; deepseekv4.1-flash 0.261 / 0.278; qwen38-27b 0.220 / 0.225; glm5.3 0.210 / 0.210; baseline 0.189 / 0.200; reference 0.878 (32 tasks only).
+- ckpt-v3rl-0032 vs base by track: READ 0.482 vs 0.529, FIX 0.359 vs 0.233, META 0.290 vs 0.189, WRITE 0.019 vs 0.324, SYSTEMS 0.160 vs 0.000.
+- Published in the WeightBench README (Claude Code scaffold, seed 0): GPT-6.1-sol – / 0.568 (38 tasks only), Claude Opus 5.5 0.535 / 0.546, Sonnet 5.5 0.466 / 0.491, Haiku 5.5 0.402 / 0.428, DeepSeek v4-flash 0.215 / 0.232. Different scaffold from ours (WeightBench's command agent), so not strictly like for like.
+- All of it is on `docs/results.html` (monitor `/results`).

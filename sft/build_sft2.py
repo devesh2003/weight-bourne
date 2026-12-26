@@ -3,24 +3,30 @@
 
 Parts (all trained turns pass behavior.trainable: never a turn whose own call errored, never a repeat of the call before):
   v1          the 853 scripted transcripts, unchanged (their error turns were already masked)
-  repeat      from each v1 transcript with an error: the failing call resent once or twice with the same error, then v1's fix.
-              Only the fix is trained. Teaches "the same error again: change the approach" (DITTO, 2206.02369: a model repeats
+  v1 fixes    NOT trained (--v1-fixes mask): the call after each planted coding error copies the failed call except one
+              substring; checkpoints learned "after an error, resend the code" (ckpt-1697: 84% of calls after an error are
+              identical to it, 51 of 51 loops start right after an error; base model: 11%). The rest of each row is trained.
+  repeat      OFF by default (--repeat): from each v1 transcript with an error: the failing call resent once or twice, then
+              v1's fix. Only the fix is trained, and it is a copy-fix too. Teaches "the same error again: change the approach" (DITTO, 2206.02369: a model repeats
               what is repeated in its context unless trained on contexts with repeats and a non-repeating continuation)
   handoff     a v1 checkpoint acted until its calls failed, then the base model took over (gen_recovery.py). Only the base
               model's turns are trained (On-Policy Expert Corrections, 2512.14895). Kept repairs: every expert turn
+  script      the student acted, then WeightSmith's solve() took over (after a checked reload if the model was changed):
+              the script's turns, without its wrong turns and without the fix after its planted coding errors
   expert      the base model alone (rejection sampling): kept repairs, loop-free, every turn
   recovery    from episodes that were NOT kept: only the expert's first recovery (an error, then a different call that runs),
               cut right after it. Capped (--max-recovery-share): a running call is a weak signal (Step-RFT)
 Caps: 3 rows per fault per part (WeightSmith's own cap), episodes that loop (3 identical calls in a row) are dropped (OEC,
-ReTerm), eval faults are dropped by hash, validation = v1's validation + generated rows of ~8% of faults (by hash)."""
-import argparse, collections, copy, hashlib, json, os, random, sys
+ReTerm), eval faults are dropped by hash, validation = (v1's validation, if v1 rows are used) + generated rows of ~8% of faults (by hash)."""
+import argparse, collections, copy, hashlib, json, os, random, re, sys
 for d in ("~/ckpt_eval", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "eval")):
     sys.path.insert(0, os.path.expanduser(d))
 import behavior as B
 
 E = os.path.expanduser
 EXPERT = "qwen4-35b-a3b"
-NO_DATA = {"eval_fault", "weak_fault", "sandbox_died", "crashed", "server_error", "oom", "prepared", None}
+TEACHERS = {EXPERT, "script"}   # authors whose turns are trained (gen_recovery: "script-masked" is context only)
+NO_DATA = {"eval_fault", "weak_fault", "sandbox_died", "crashed", "server_error", "oom", "prepared", "abandoned", None}
 ACK = ["Same error again, so running it a third time won't help. ", "That failed the same way twice: the call itself is wrong. ",
        "Resending it changed nothing. ", "The same error came back, so the problem is in my code, not in a flaky run. ",
        "Running it again gave the identical error. ", ""]
@@ -68,7 +74,36 @@ def repeat_rows(row, rid):
 
 
 def expert_turns(e):
-    return sorted(int(i) for i, w in (e.get("authors") or {}).items() if w == EXPERT)
+    return sorted(int(i) for i, w in (e.get("authors") or {}).items() if w in TEACHERS)
+
+
+NUM = re.compile(r"(?<![\w.])\d+(?:\.\d+)?")
+# a place in the model: hints never carry numbers, so the risk is a leap to a location no output has shown yet
+PLACE = re.compile(r"\b(?:layers?|rows?|columns?|cols?|positions?|index|indices|heads?|tokens? id|neurons?|channels?|dims?|dimensions?)\s+(\d+)\b", re.I)
+
+
+def shown(x, seen):
+    """x was printed before, maybe rounded (14.5 for 14.53) or shortened (49 for 49152, "49k")"""
+    v = float(x)
+    return x in seen or any(y.startswith(x) or abs(float(y) - v) <= 0.02 * max(1.0, abs(v)) for y in seen)
+
+
+def unsupported_number(e):
+    """guided modes: the first trained turn whose text names a place in the model (layer 21, row 7, head 3) that no earlier
+    message and not its own code shows: a model trained on that learns to guess where the fault is. None if there is none.
+    (A first version flagged every unseen number: 34% of guided episodes, nearly all rounding, arithmetic or model knowledge.)"""
+    if (e.get("plan") or {}).get("mode") not in ("guided", "gtakeover"):
+        return None
+    seen, msgs = set(), e["messages"]
+    for i, m in enumerate(msgs):
+        text = m.get("content") or ""
+        if i in set(expert_turns(e)) and m["role"] == "assistant":
+            own = set(re.findall(r"\d+(?:\.\d+)?", json.dumps(m.get("tool_calls") or [])))
+            bad = [x for x in PLACE.findall(text) if not shown(x, seen | own)]
+            if bad:
+                return i, bad[:3]
+        seen |= set(re.findall(r"\d+(?:\.\d+)?", text + json.dumps(m.get("tool_calls") or [])))   # also layers.26.mlp
+    return None
 
 
 def expert_loops(e):
@@ -96,26 +131,37 @@ def main():
     ap.add_argument("--v1", default=E("~/dataset_final/train.jsonl")); ap.add_argument("--v1-valid", default=E("~/dataset_final/validation.jsonl"))
     ap.add_argument("--gen", default=E("~/sft2/gen/eps"), nargs="+"); ap.add_argument("--out", default=E("~/sft2/data"))
     ap.add_argument("--eval-faults", default=E("~/ckpt_eval/eval_faults.txt"))
-    ap.add_argument("--cap", type=int, default=3); ap.add_argument("--max-recovery-share", type=float, default=0.25)
+    ap.add_argument("--cap", type=int, default=3); ap.add_argument("--max-recovery-share", type=float, default=0.2)
     ap.add_argument("--max-chars", type=int, default=100000, help="rows longer than this are cut after their last trained turn that fits")
     ap.add_argument("--valid-share", type=float, default=0.08)
+    ap.add_argument("--v1-fixes", choices=["mask", "keep"], default="mask"); ap.add_argument("--repeat", action="store_true")
+    # 23 Dec ablation (docs/postmortem-sft-v1.md): scripted rows, v1 or script-kept, teach the model to re-run earlier code.
+    # Default: train only on turns the base model wrote. --v1-rows N / --script put scripted rows back, for a comparison.
+    ap.add_argument("--v1-rows", type=int, default=0); ap.add_argument("--script", action="store_true")
     a = ap.parse_args()
     ev = set(open(a.eval_faults).read().split()) if os.path.exists(a.eval_faults) else None
     if ev is None:
         raise SystemExit(f"{a.eval_faults} missing: eval faults could leak into training")
     why = collections.Counter(); parts = collections.defaultdict(list)
 
-    v1 = [json.loads(l) for l in open(a.v1)]
+    v1 = [json.loads(l) for l in open(a.v1)]; random.Random(0).shuffle(v1)
     for k, r in enumerate(v1):
-        r = dict(r, train_on_message_indices=B.trainable(r["messages"], r["train_on_message_indices"]),
-                 metadata=dict(r.get("metadata") or {}, source="v1"))
+        idx = B.trainable(r["messages"], r["train_on_message_indices"])
+        if a.v1_fixes == "mask":
+            cs = B.calls(r["messages"])
+            fixes = {cs[j][2] for j in range(1, len(cs)) if B.is_error(cs[j - 1][1])}
+            why["v1 fix turns not trained"] += len(fixes & set(idx)); idx = [i for i in idx if i not in fixes]
+        r = dict(r, train_on_message_indices=idx, metadata=dict(r.get("metadata") or {}, source="v1"))
+        if len(parts["v1"]) >= a.v1_rows:
+            why["v1 row left out (--v1-rows)"] += 1; continue
         parts["v1"].append(r)
-        parts["repeat"] += repeat_rows(r, (r.get("metadata") or {}).get("id", k))
+        if a.repeat:
+            parts["repeat"] += repeat_rows(r, (r.get("metadata") or {}).get("id", k))
 
     eps = []
     for d in a.gen:
         for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
-            if f.endswith(".json"):
+            if f.endswith(".json") and not f.endswith(".truth.json"):   # *.truth.json: the episode explorer's fault sidecars, never data
                 try:
                     eps.append(json.load(open(f"{d}/{f}")))
                 except ValueError:
@@ -132,8 +178,12 @@ def main():
             why["no expert turn (student never handed over)"] += 1; continue
         if expert_loops(e):
             why["expert looped"] += 1; continue
+        if unsupported_number(e):
+            why["guided: names a number no output has shown (lint)"] += 1; continue
         meta = dict(id=f"sft2-{e['plan']['i']:06d}", fault=fh, fault_class=md.get("cls"), target_model=md.get("key"), outcome=md.get("outcome"),
                     student=e["plan"].get("student"), handoff=e.get("handoff"))
+        if mode == "script" and not a.script:
+            why["script episode left out (scripted turns)"] += 1; continue
         if md.get("outcome") == "kept":
             idx = B.trainable(e["messages"], exp)
             if not idx or e["messages"][-1]["role"] != "assistant":
@@ -142,6 +192,8 @@ def main():
                 why[f"{mode}: over {a.cap} per fault"] += 1; continue
             per[(mode, fh)] += 1
             parts[mode].append(dict(messages=e["messages"], tools=e["tools"], train_on_message_indices=idx, metadata=meta | dict(source=f"{mode}-kept")))
+        elif mode == "script":
+            why["script, not kept"] += 1; continue
         else:
             i = first_recovery(e)
             if i is None:
@@ -180,7 +232,7 @@ def main():
     gen_faults = sorted({r["metadata"].get("fault") for r in rows if r["metadata"]["source"] not in ("v1", "synthetic-repeat")})
     val_f = {f for f in gen_faults if int(h(f"valid|{f}"), 16) % 1000 < a.valid_share * 1000}
     train = [r for r in rows if r["metadata"].get("fault") not in val_f or r["metadata"]["source"] in ("v1", "synthetic-repeat")]
-    valid = [json.loads(l) for l in open(a.v1_valid)] + [r for r in rows if r not in train]
+    valid = ([json.loads(l) for l in open(a.v1_valid)] if a.v1_rows else []) + [r for r in rows if r not in train]
     random.Random(0).shuffle(train)
     os.makedirs(a.out, exist_ok=True)
     for name, rs in (("train", train), ("validation", valid)):
