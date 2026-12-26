@@ -54,12 +54,12 @@ pre,.scroll{overflow-x:auto}
 </head>
 <body>
 <header><div class="wrap">
-<h1>SFT v3 is our best fault repairer; on WeightBench our trained checkpoint ties the base, far below Claude</h1>
-<p>Qwen4-35B-A3B checkpoints we trained, shown in bold, next to open models we ran and the closed models WeightBench publishes. As of 26 Dec, 10:30 a.m. IST. One WeightBench run is still going.</p>
+<h1>SFT v3 is our best checkpoint on both tests; RL on top of it gave the gains back</h1>
+<p>Qwen4-35B-A3B checkpoints we trained, shown in bold, next to open models we ran and the closed models WeightBench publishes. As of 26 Dec, 11:40 a.m. IST.</p>
 <div class="figs">
 <div class="fig"><b class="hot">23%</b><span><strong>SFT v3</strong> faults repaired (A+B), vs 17% base</span></div>
 <div class="fig"><b>15%</b><span><strong>SFT v3 + RL step 32</strong>, repaired</span></div>
-<div class="fig"><b class="hot">0.262</b><span><strong>SFT v3 + RL step 32</strong> WeightBench score, vs 0.255 base</span></div>
+<div class="fig"><b class="hot">0.325</b><span><strong>SFT v3</strong> WeightBench score, vs 0.255 base and 0.262 after RL</span></div>
 <div class="fig"><b>0.535</b><span>Claude Opus 5.5, best published 42-task score</span></div>
 </div>
 </div></header>
@@ -86,6 +86,7 @@ pre,.scroll{overflow-x:auto}
 <ul class="notes">
 <li>The two floors are not models. Every task ships a <b>reference</b> solution, written by the task authors from the task's private ground truth, and a <b>baseline</b>, a simple non-agent method such as magnitude pruning or an untrained init. They show a task is solvable and not trivial. 10 tasks have no reference run (TR02-LOOP-001 to 004, TR02-SYC-003/004, TR03-PAIR-002 to 005), so its 0.878 covers only the other 32 tasks and is not directly comparable to the models' 42-task scores.</li>
 <li>Each A+B fault is about 1.2 points. A gap of 5 points is about 4 faults, so differences under that are within noise.</li>
+<li>SFT v3 scores 0.325, above the base (0.255) and every open model we ran, but below Claude Haiku 5.5 (0.402). By track against the base: READ 0.555 vs 0.529, FIX 0.287 vs 0.233, META 0.388 vs 0.189, SYSTEMS 0.140 vs 0.000; it loses some WRITE (0.254 vs 0.324). RL on top of it then lost most of WRITE (0.019).</li>
 <li>WeightBench for our checkpoints is one sample per task. SFT v3 + RL step 32 ties the base on the headline (0.262 vs 0.255). By track it gains on FIX (0.359 vs 0.233) and META, and collapses on WRITE (0.019 vs 0.324). A plain mean over the 42 tasks gives 0.294 vs 0.267.</li>
 <li>Published scores used Claude Code as the agent (10 of GPT-6.1-sol's runs used the Codex CLI). Ours used WeightBench's command agent through vLLM or the Sarvam API, so the scaffolds differ. The published DeepSeek v4-flash (0.215) is an earlier model than the deepseekv4.1-flash we ran.</li>
 <li>† GPT-6.1-sol was not run on the four reasoning-loop tasks, so it has only a 38-task score; its bar shows that. The 38-task score leaves out TR02-LOOP-001 to 004 for every model.</li>
@@ -94,7 +95,7 @@ pre,.scroll{overflow-x:auto}
 <li>Steps 8–32 of "SFT v3 + RL" are RL steps started from SFT v3 checkpoint 248. "RL only" is RL from the base model.</li>
 <li>SFT v3 + RL step 32's WeightBench runs finished, but their runner marked them interrupted. The 42 scored results are real and are used here. 3 of its tasks hit a GPU out-of-memory error (TR02-LOOP-003, TR02-LOOP-004, TR03-PAIR-003); the other WeightBench runs had 2–3 such tasks too.</li>
 <li>WeightBench on RL only step 32 was stopped at 37 of 42 tasks to free #3 for another eval. TR02-LOOP-003/004 and TR03-PAIR-001/003/005 are missing, so it has no 42-task score.</li>
-<li>Still running: WeightBench on SFT v3 (37 of 42 tasks done), plus the base model's fault eval with thinking on.</li>
+<li>Still running: the base model's fault eval with thinking on.</li>
 </ul>
 </section>
 </main>
@@ -108,6 +109,7 @@ const WB=[
  {n:"Claude Opus 5.5",s:"closed, published",g:"closed",a:.535,b:.546,t:[.744,.404,.492,.829,.207]},
  {n:"Claude Sonnet 5.5",s:"closed, published",g:"closed",a:.466,b:.491,t:[.656,.381,.500,.569,.225]},
  {n:"Claude Haiku 5.5",s:"closed, published",g:"closed",a:.402,b:.428,t:[.671,.300,.491,.369,.177]},
+ {n:"SFT v3",s:"ckpt-v3-0248",g:"ours",a:.325,b:.348,t:[.555,.287,.388,.254,.140],q:.367},
  {n:"glm5.3-flash",s:"open, we ran",g:"open",a:.297,b:.321,t:[.490,.276,.185,.408,.125],q:.385},
  {n:"SFT v3 + RL step 32",s:"ckpt-v3rl-0032",g:"ours",a:.262,b:.294,t:[.482,.359,.290,.019,.160],q:.300},
  {n:"deepseekv4.1-flash",s:"open, we ran",g:"open",a:.261,b:.278,t:[.603,.231,.182,.164,.125],q:.347},
@@ -116,7 +118,6 @@ const WB=[
  {n:"DeepSeek v4-flash",s:"open, published",g:"closed",a:.215,b:.232,t:[.470,.187,.181,.000,.238]},
  {n:"glm5.3",s:"open, we ran",g:"open",a:.210,b:.210,t:[.495,.114,.000,.443,.000],q:.356},
  {n:"baseline",s:"simple non-agent method",g:"floor",a:.189,b:.200,t:[.300,.133,.500,.010,.000],q:.189},
- {n:"SFT v3",s:"ckpt-v3-0248",g:"ours",pend:"running, 35 of 42 tasks"},
  {n:"RL only step 32",s:"ckpt-rl-0032",g:"ours",pend:"stopped at 37 of 42 tasks, not scored"}];
 const FE=[
  ["Base",[["Qwen4-35B-A3B base","qwen4-35b-a3b",14,26,"6/7","0/8",15,81]]],
