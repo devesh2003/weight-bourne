@@ -815,3 +815,31 @@ RL MAX_LEN 65536 (coordinator's call).
 - The user scrapped the small-model evals to focus on the unfinished runs. The GPU management session stopped them on #2 and #3 and resumed WeightBench `ckpt-rl-0032` on #3. Nothing of the small-model job is still running (`run.sh`, `join2.sh`, `help2.sh`, `sync.sh`, both model servers).
 - Partial result: **0 repairs in 103 A and B fault attempts** (crashes and dead sandboxes included): MiniCPM5-2B 0/28 thinking off and 0/17 on, LFM3-1.7B 0/29 off and 0/29 on. The 5 `kept` records are all E1 (healthy model), where changing nothing is the right answer. Qwen4 base on the same faults: 5, 1, 5 and 5 repairs.
 - Records were moved to `~/ckpt_eval/scrapped_small/` on #2 and #3, so `score.py` no longer reads them. They are incomplete, so leave them out of score tables. They are not in packs h2f or h3f as a full set.
+
+### 26 Dec, 1:47 p.m.–2:15 p.m. IST: thinking-on base eval done; #2 destroyed
+- **Thinking-on base fault eval finished** (#1 and #2, 4 h in all; #2 joined for the second half). On the same 84 faults, Qwen4 base with thinking on repairs **21/84 A+B (25%)**, against 14/84 (17%) with thinking off. That is more than SFT v3 (19/84). Stuck rate 15% → 1%; used all 40 calls 81% → 43%; 34.5 calls per attempt (41.0 with thinking off). Scored on #1 by `score.py qwen4-35b-a3b qwen4-35b-a3b-think` (0 weak faults); `~/ckpt_eval/think_score.txt`. All 100 records are in h1g.
+- So thinking off was the main handicap in every Qwen fault eval. The trained checkpoints were all evaluated with thinking off. Comparing them with thinking on needs new runs.
+- #2's last pass-2 attempt was redundant (#1 had all 100) and was stopped. One orphaned `ws_eval.py one` and its sandbox still held 7 GB after the tmux sessions were killed; they were ended by PID.
+- **#2 (spicy-boombox) terminated in the Lambda console at 2:13 p.m. IST.** It had nothing that wasn't already elsewhere: h2f is verified on the Mac, and its thinking-on records are on #1 and in h1g. The monitor on #2 went down with it. The results page stays available in `docs/results.html` and the artifact.
+- WeightBench `ckpt-rl-0032` on #3: TR02-LOOP-004 scored 0.000 (flagged: forward_chain_runtime, model_execution_library). TR02-LOOP-003 ended without a result.json: WeightBench's audit quarantined it (flags forward_chain_runtime, guard_bypass_attempt), and the agent's own code hit CUDA out of memory repeatedly. Under WeightBench's rules a flagged run counts as 0. Not re-run: every other model scored 0 on it too, and a re-run takes ~2 h. TR03-PAIR-001/003/005 are running.
+- **#1 (velvet-keycap) terminated at 2:36 p.m. IST**, after h1g (12.7 GB) checked out on the Mac. h1g holds: the 100 thinking-on records, the 42 WeightBench runs of `ckpt-v3rl-0032`, and the score files. Nothing on #1 was newer than the pack. As decided by the user, `~/weightbench` and `~/rtx_backup` were not archived beyond their results.
+- Local archive explorer: `~/Desktop/Pinewheel/weight-bourne-archive/explorer/run_explorer.sh` (http://127.0.0.1:8787/evals). It runs #2's last monitor build (`app/`) against an unpacked, merged copy of the eval records and SFT episodes (`home/`), with `HOME` pointed at it.
+  - Fault cards read the class files from `weightsmith_backup`.
+  - Tokens are counted with Qwen4's `tokenizer.json`, copied from #1 into `explorer/tokenizer/`. On real transcript text it matched vLLM's count exactly (1,333 tokens).
+  - Fixed: the token counter read tool-call code only from `function.arguments`, but eval records keep it in `arguments`, so code counted as 0.
+  - Eval explorer: added groups for SFT v3 + RL (`ckpt-v3rl-*`), the open models and thinking-on base.
+
+### 26 Dec, 2:35 p.m. IST: fault-eval case analysis written
+- Read-only analysis of the archived fault-eval records of 15 runs (base, SFT v3 ×3, RL ×4, v3rl ×4, 3 open models). Report: [eval-case-analysis.md](eval-case-analysis.md).
+- All known A+B totals reproduce (base 14, v3-0248 19, v3rl 15/18/13/13, rl 14/16/15/15, deepseek 20, glm5.3 17, glm5.3-flash 14).
+- 45 of 84 faults were repaired by no run; A4, A6, A7, A8 and A10 got 0 of 540 attempts. A5 and B2 are 68% of all repairs. Gains and losses between checkpoints are not significant (base → v3-0248: 9 gained, 4 lost).
+- Main failure: the model is left unchanged (51–63 of 64–73 fails per model), mostly without ever naming the planted tensor. Healthy quirks (Qwen3/SmolLM norm weights, Qwen2.5 k_proj biases) are often taken for damage. SFT v3 lines loop (stuck 35–49%) and end episodes on a prose reply. 26 fixes were lost on save, 20 of them through the rotary embedding.
+
+### 26 Dec, 2:56–3:15 p.m. IST: last WeightBench run done; README, results page and monitor code final
+- WeightBench `ckpt-rl-0032` finished (QUEUE3B_DONE 2:56 p.m.; h3g packed 2:57 p.m.). Track mean **0.301** over 42 tasks (0.326 over 38). Details in [evaluation.md](evaluation.md) "Final results".
+- README, `docs/results.html` and the results artifact now carry the final numbers: RL only step 32 on WeightBench, the thinking-on base fault eval, and a link to the case analysis. The results page title now says the base with thinking on repairs more faults than any checkpoint did with thinking off.
+- `monitor/` in the repo now matches #2's last build: the eval explorer `/evals` and the newer episode explorer had only been deployed on #2. Today's changes are included:
+  - local tokenizer option (`WB_TOKENIZER_JSON`);
+  - tool-call code counted in eval records;
+  - eval explorer groups for SFT v3 + RL, the open models and thinking-on base.
+- `ops/winddown/run_explorer.sh` runs it against unpacked archives.

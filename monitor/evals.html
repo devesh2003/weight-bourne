@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>weight-bourne · eval explorer</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --surface-0: #f6f6f4; --surface-1: #ffffff; --surface-2: #fafaf8; --border: #e4e4e0;
+  --text-primary: #191919; --text-secondary: #666666; --grid: #ececea;
+  --series-1: #257de0; --series-2: #f47230; --series-3: #8a55d6;
+  --good: #008a17; --warning: #b26b00; --critical: #d03b3b;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --surface-0: #111111; --surface-1: #191919; --surface-2: #1e1e1d; --border: #2c2c2c;
+    --text-primary: #efefef; --text-secondary: #9c9c9c; --grid: #262626;
+    --series-1: #338ced; --series-2: #e76624; --series-3: #a77ef0;
+    --good: #0aac23; --warning: #d28e05; --critical: #eb6263;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+.viz-root { background: var(--surface-0); color: var(--text-primary); min-height: 100vh;
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; }
+a { color: var(--series-1); text-decoration: none; } a:hover { text-decoration: underline; }
+h1 { font-size: 18px; margin: 0; } h2 { font-size: 16px; margin: 0; } h3 { font-size: 13px; margin: 0 0 6px; color: var(--text-secondary); font-weight: 600; }
+.sub { color: var(--text-secondary); font-size: 12.5px; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+button, select, input[type=search] { font: inherit; font-size: 13px; padding: 5px 10px; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--surface-1); color: var(--text-primary); cursor: pointer; }
+input[type=search] { cursor: text; background: var(--surface-0); min-width: 220px; flex: 1; }
+button:hover { border-color: var(--text-secondary); }
+button:focus-visible, .chip:focus-visible, td.cell:focus-visible, a:focus-visible { outline: 2px solid var(--series-1); outline-offset: 1px; }
+
+/* top bar */
+.top { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--surface-0) 92%, transparent); backdrop-filter: blur(6px);
+  border-bottom: 1px solid var(--border); padding: 10px 24px; display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
+.top nav { display: flex; gap: 4px; }
+.top nav a { padding: 4px 10px; border-radius: 7px; color: var(--text-primary); font-size: 13px; }
+.top nav a:hover { background: var(--surface-1); text-decoration: none; }
+.top .right { margin-left: auto; display: flex; gap: 14px; align-items: center; font-size: 12.5px; }
+.dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--good); margin-right: 4px; vertical-align: 1px; }
+.dot.off { background: var(--critical); }
+main { padding: 16px 24px 60px; display: grid; gap: 16px; max-width: 1500px; margin: 0 auto; }
+section.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; min-width: 0; scroll-margin-top: 64px; }
+.head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.head .sub { flex: 1; min-width: 200px; }
+
+/* checkpoint picker */
+.picker { display: grid; grid-template-columns: 150px 1fr; gap: 8px 14px; align-items: start; }
+.picker .g { font-size: 12.5px; color: var(--text-secondary); padding-top: 4px; font-weight: 600; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border: 1px solid var(--border); border-radius: 16px; padding: 3px 11px; font-size: 12.5px; cursor: pointer; user-select: none;
+  background: var(--surface-1); white-space: nowrap; color: var(--text-primary); line-height: 18px; }
+.chip:hover { border-color: var(--text-secondary); }
+.chip.on { background: var(--series-1); border-color: var(--series-1); color: #fff; }
+.chip .n { opacity: .65; margin-left: 4px; font-size: 11.5px; }
+.chip.on .n { opacity: .85; }
+.chip.ghost { border-style: dashed; color: var(--text-secondary); }
+.chip.run:not(.on) { border-color: var(--warning); }
+.chip .runl { font-size: 11px; margin-left: 5px; color: var(--warning); font-weight: 600; }
+.chip.on .runl { color: #fff; opacity: .9; }
+.warnbox { margin-top: 12px; padding: 9px 12px; border-radius: 9px; font-size: 13px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+  background: color-mix(in srgb, var(--warning) 12%, transparent); border: 1px solid color-mix(in srgb, var(--warning) 40%, transparent); }
+.toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+.switch { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; cursor: pointer; user-select: none; }
+.switch input { width: 16px; height: 16px; accent-color: var(--series-1); }
+
+/* summary tiles */
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.tile { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--surface-2); }
+.tile .lbl { font-size: 12px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile .v { font-size: 24px; font-weight: 650; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.tile .v small { font-size: 13px; font-weight: 500; color: var(--text-secondary); margin-left: 4px; }
+.tile .row { display: flex; gap: 10px; font-size: 12px; color: var(--text-secondary); flex-wrap: wrap; }
+.up { color: var(--good); } .down { color: var(--critical); } .flat { color: var(--text-secondary); }
+.warnc { color: var(--warning); }
+
+/* matrix */
+.mwrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
+table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+th, td { padding: 7px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+thead th { background: var(--surface-2); color: var(--text-secondary); font-weight: 600; font-size: 12px; position: sticky; top: 0; z-index: 2; white-space: nowrap; }
+tbody tr:last-child td { border-bottom: 0; }
+.matrix th.ck { text-align: center; min-width: 92px; cursor: pointer; }
+.matrix th.ck:hover { color: var(--text-primary); }
+.matrix .cls { position: sticky; left: 0; background: var(--surface-1); z-index: 1; min-width: 230px; max-width: 300px; cursor: pointer; }
+.matrix thead .cls { background: var(--surface-2); z-index: 3; }
+.matrix tr.grp td { background: var(--surface-2); font-size: 11.5px; font-weight: 650; color: var(--text-secondary); text-transform: uppercase; letter-spacing: .04em; padding: 5px 10px; }
+.matrix tr.grp td.cls { background: var(--surface-2); }
+.matrix tr.total td { font-weight: 650; background: var(--surface-2); }
+.matrix tr.total td.cls { background: var(--surface-2); }
+.cid { display: inline-block; min-width: 34px; font-weight: 650; }
+.cname { color: var(--text-secondary); font-size: 12.5px; }
+td.cell { text-align: center; cursor: pointer; position: relative;
+  background: color-mix(in srgb, var(--series-1) calc(var(--a, 0) * 62%), transparent); }
+td.cell:hover { box-shadow: inset 0 0 0 2px var(--series-1); }
+td.cell .k { font-weight: 650; }
+td.cell .p { font-size: 11.5px; color: var(--text-secondary); margin-left: 3px; }
+td.cell.hi .p { color: inherit; opacity: .85; }
+td.cell .s { display: block; font-size: 11px; color: var(--warning); line-height: 1.2; }
+td.cell.na { color: var(--text-secondary); cursor: default; background: none; }
+td.cell.best .k { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+td.verdict { white-space: nowrap; font-size: 12.5px; }
+.bd { display: inline-block; border-radius: 10px; padding: 0 8px; font-size: 11.5px; line-height: 19px; white-space: nowrap; border: 1px solid transparent; }
+.bd.good { background: color-mix(in srgb, var(--good) 15%, transparent); color: var(--good); }
+.bd.bad { background: color-mix(in srgb, var(--critical) 13%, transparent); color: var(--critical); }
+.bd.warn { background: color-mix(in srgb, var(--warning) 15%, transparent); color: var(--warning); }
+.bd.line { border-color: var(--border); color: var(--text-secondary); }
+.bd.blue { background: color-mix(in srgb, var(--series-1) 13%, transparent); color: var(--series-1); }
+.scale { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); flex-wrap: wrap; }
+.scale i { display: inline-block; width: 22px; height: 12px; border-radius: 3px; border: 1px solid var(--border); }
+
+/* legend */
+.legend { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 10px; }
+.lc { border: 1px solid var(--border); border-radius: 10px; padding: 11px 13px; background: var(--surface-2); scroll-margin-top: 70px; }
+.lc.flash { box-shadow: 0 0 0 2px var(--series-1); }
+.lc .t { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.lc .t b { font-size: 14px; }
+.lc p { margin: 6px 0 0; font-size: 13px; }
+.lc .lab { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--text-secondary); font-weight: 650; display: block; margin-top: 8px; }
+.lc .res { margin-top: 8px; font-size: 12px; color: var(--text-secondary); }
+details.fold > summary { cursor: pointer; list-style: none; display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary h2::before { content: "▸"; display: inline-block; width: 16px; transition: transform .15s; color: var(--text-secondary); }
+details.fold[open] > summary h2::before { transform: rotate(90deg); }
+details.fold[open] > summary { margin-bottom: 12px; }
+
+/* episodes */
+.filters { display: grid; grid-template-columns: 110px 1fr; gap: 7px 12px; align-items: start; }
+.filters .g { font-size: 12.5px; color: var(--text-secondary); padding-top: 3px; }
+.active { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 10px; min-height: 26px; }
+.active .chip { background: color-mix(in srgb, var(--series-1) 12%, transparent); border-color: transparent; }
+.active .chip::after { content: " ✕"; opacity: .6; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; padding: 5px 12px; }
+.seg button + button { border-left: 1px solid var(--border); }
+.seg button.on { background: var(--series-1); color: #fff; }
+.list { margin-top: 12px; }
+.list .mwrap { max-height: 78vh; overflow: auto; }
+.list table td { font-size: 13px; }
+.list tbody tr:hover td { background: var(--surface-2); }
+.list tbody tr:hover td.cls { background: var(--surface-2); }
+.o { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 24px; border-radius: 6px; font-size: 13px; font-weight: 650;
+  border: 1px solid transparent; position: relative; color: inherit; }
+a.o:hover { text-decoration: none; box-shadow: 0 0 0 2px var(--series-1); }
+.o.kept { background: color-mix(in srgb, var(--good) 18%, transparent); color: var(--good); }
+.o.fail { background: color-mix(in srgb, var(--critical) 13%, transparent); color: var(--critical); }
+.o.excl { border-color: var(--border); color: var(--text-secondary); font-weight: 400; }
+.o.none { color: var(--text-secondary); font-weight: 400; border: 1px dotted var(--border); }
+.o .st { position: absolute; top: -6px; right: -7px; font-size: 10px; background: var(--warning); color: #fff; border-radius: 8px; padding: 0 3px; line-height: 13px; font-weight: 700; }
+.ticket { color: var(--text-secondary); font-size: 12.5px; max-width: 420px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.snip { font-size: 12px; color: var(--text-secondary); }
+.snip mark { background: color-mix(in srgb, var(--warning) 35%, transparent); color: inherit; border-radius: 2px; }
+.more { margin: 12px auto 0; display: block; }
+.empty { padding: 26px; text-align: center; color: var(--text-secondary); }
+.howto { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px 20px; font-size: 13px; }
+.howto b { display: block; }
+.note { font-size: 12.5px; color: var(--text-secondary); margin-top: 10px; }
+.legend-keys { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--text-secondary); align-items: center; }
+@media (max-width: 760px) {
+  .top { padding: 8px 12px; gap: 8px; } .top .right { margin-left: 0; width: 100%; }
+  main { padding: 10px 10px 40px; } section.card { padding: 12px; }
+  .picker, .filters { grid-template-columns: 1fr; gap: 3px; } .picker .g, .filters .g { padding-top: 8px; }
+  .legend { grid-template-columns: 1fr; } .matrix .cls { min-width: 150px; } .cname { display: none; }
+  .ticket { max-width: 160px; }
+}
+</style>
+</head>
+<body>
+<div class="viz-root">
+  <div class="top">
+    <h1>Eval explorer</h1>
+    <nav><a href="#pick">Checkpoints</a><a href="#results">Results by fault type</a><a href="#episodes">Episodes</a><a href="#types">Fault types</a><a href="#howto">How to read</a></nav>
+    <div class="right"><span id="status" class="sub">loading…</span><a id="lnk-eps" href="episodes">All episodes</a><a id="lnk-live" href="./">Live monitor</a></div>
+  </div>
+  <main>
+    <section class="card" id="pick">
+      <div class="head"><h2>Checkpoints to compare</h2><span class="sub">Click to add or remove. Everything below follows this choice.</span></div>
+      <div class="picker" id="picker"><div class="empty">reading the eval episodes on each machine…</div></div>
+      <div id="unfinished"></div>
+      <div class="toolbar">
+        <label class="switch" title="Score every checkpoint on the same faults only: the faults that every chosen checkpoint was scored on. Off: each checkpoint on all of its own faults."><input type="checkbox" id="common" checked> Same faults only <span class="sub" id="commonN"></span></label>
+        <span style="flex:1"></span>
+        <button id="p-latest" title="Base, the best SFT v3 checkpoint and the latest step of each RL run">Base + latest of each</button>
+        <button id="p-main" title="Base, every SFT v3 and every RL checkpoint">Base, SFT v3 and RL</button>
+        <button id="p-none">Clear</button>
+      </div>
+    </section>
+
+    <section class="card" id="results">
+      <div class="head"><h2>Results by fault type</h2><span class="sub" id="resSub"></span></div>
+      <div class="tiles" id="tiles"></div>
+      <div class="scale" style="margin:14px 0 8px">
+        <span>Kept rate:</span><i style="background:color-mix(in srgb,var(--series-1) 0%,transparent)"></i>0%<i style="background:color-mix(in srgb,var(--series-1) 31%,transparent)"></i>50%<i style="background:color-mix(in srgb,var(--series-1) 62%,transparent)"></i>100%
+        <span style="margin-left:12px"><span class="warnc">↻ n%</span> = stuck rate</span><span style="margin-left:12px"><u>underlined</u> = best in row</span>
+        <span style="margin-left:12px">Click a cell to see those episodes · click a fault name for its description</span>
+      </div>
+      <div class="mwrap"><table class="matrix" id="matrix"></table></div>
+    </section>
+
+    <section class="card" id="episodes">
+      <div class="head"><h2>Episodes</h2><span class="sub" id="epSub"></span>
+        <div class="seg" id="viewSeg"><button data-v="fault" title="One row per fault, one column per checkpoint">By fault</button><button data-v="ep" title="One row per episode">By episode</button></div>
+      </div>
+      <div class="filters" id="filters"></div>
+      <div class="toolbar" style="border-top:0;padding-top:0">
+        <input type="search" id="q" placeholder="Search inside transcripts (code, tool output, ticket) — press /">
+        <select id="sort"></select>
+        <button id="clear">Clear filters</button>
+      </div>
+      <div class="active" id="active"></div>
+      <div class="legend-keys" id="keys" style="margin-top:8px">
+        <span><span class="o kept">✓</span> kept</span><span><span class="o fail">✗</span> not kept</span><span><span class="o excl">–</span> not scored (crashed / weak fault)</span>
+        <span><span class="o none">·</span> not run</span><span><span class="o fail" style="min-width:24px">✗<span class="st">↻</span></span> stuck in a loop</span><span>Click a mark to open the transcript</span>
+      </div>
+      <div class="list" id="list"></div>
+    </section>
+
+    <section class="card" id="types">
+      <details class="fold" id="typesFold" open>
+        <summary><h2>Fault types</h2><span class="sub">What is broken in each class, how it is repaired, and what counts as passing. Hidden from the model being evaluated.</span></summary>
+        <div class="legend" id="legend"></div>
+        <div class="note">"What is broken" is WeightSmith's own class description (ds/classes). "How it is repaired" is a short summary written for this page from that description; WeightSmith's solve() is the reference.</div>
+      </details>
+    </section>
+
+    <section class="card" id="howto">
+      <div class="head"><h2>How to read this page</h2></div>
+      <div class="howto">
+        <div><b>Kept</b>WeightSmith's outcome for a real repair: the repaired model's hidden tests (sums, ARC, instruct, text loss, plus any class tests) all land within ±1 point (loss ±1%) of the healthy original, the edits survive saving, and the transcript replays to the same state. Doing much better than the original also fails.</div>
+        <div><b>Not kept</b>Any other outcome: failed_hidden (a hidden test still off), lost_on_save, class_check, made_worse, changed_a_healthy_model, gave_up, lint, replay_mismatch.</div>
+        <div><b>Not scored</b>crashed and sandbox_died (infrastructure), and weak_fault (the broken model already passed every hidden test). A fault that any run found weak is left out everywhere, as in score.py.</div>
+        <div><b>Stuck</b>The episode ran the exact same code 3 or more times in a row (whitespace ignored), as in ckpt_eval/behavior.py. The stuck rate is the share of scored episodes where that happened.</div>
+        <div><b>Same faults only</b>On: each checkpoint is scored on the faults every chosen checkpoint was scored on, so the columns compare like with like (the monitor's benchmark table does this). Off: each checkpoint on all of its own faults.</div>
+        <div><b>A + B</b>The headline number: weight faults (A) and setting faults (B). E1 (nothing is wrong) and E2 (damage that can't be undone) are judged differently and shown on their own rows.</div>
+      </div>
+    </section>
+  </main>
+</div>
+<script>
+"use strict";
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const TOK = new URLSearchParams(location.search).get("t") || "";
+const Q = TOK ? "?t=" + encodeURIComponent(TOK) : "";
+const api = p => fetch(p + (p.includes("?") ? "&" : "?") + "t=" + encodeURIComponent(TOK)).then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); });
+$("#lnk-eps").href = "episodes" + Q + "#ds=eval"; $("#lnk-live").href = "./" + Q;
+
+// ---- checkpoints
+function ck(n) {
+  let m;
+  if (n === "qwen4-35b-a3b") return {g: "base", label: "Base model", short: "Base", o: 0};
+  if ((m = n.match(/^ckpt-v3p-(\d+)$/))) return {g: "sft3", label: `SFT v3 pilot · ${+m[1]} rows`, short: "v3 pilot", o: 100};
+  if ((m = n.match(/^ckpt-v3-(\d+)$/))) return {g: "sft3", label: `SFT v3 · ${+m[1]} rows`, short: `v3 · ${+m[1]}`, o: 101 + +m[1] / 1e4};
+  if (n === "qwen4-35b-a3b-think") return {g: "base", label: "Base model · thinking on", short: "Base think", o: 1};
+  if ((m = n.match(/^ckpt-v3rl-(\d+)$/))) return {g: "rlsft", label: `RL from SFT v3 · step ${+m[1]}`, short: `RLv3 · ${+m[1]}`, o: 300 + +m[1]};
+  if (/^(deepseek|glm)/.test(n)) return {g: "open", label: n.replace(/-\d{4}$/, "") + " (thinking on)", short: n.replace(/-\d{4}$/, "").replace("deepseekv4.1-flash", "DS v4.1f"), o: 500 + (n.startsWith("glm5.3-") ? 2 : n.startsWith("glm") ? 1 : 0)};
+  if ((m = n.match(/^ckpt-rlsft-(\d+)$/))) return {g: "rlsft", label: `RL from SFT v3 · step ${+m[1]}`, short: `RLv3 · ${+m[1]}`, o: 300 + +m[1]};
+  if ((m = n.match(/^ckpt-rl-(\d+)$/))) return {g: "rl", label: `Plain RL · step ${+m[1]}`, short: `RL · ${+m[1]}`, o: 200 + +m[1]};
+  return {g: "old", label: n.replace(/^ckpt-/, ""), short: n.replace(/^ckpt-/, ""), o: 1000};
+}
+const GROUPS = [["base", "Base"], ["sft3", "SFT v3"], ["rl", "Plain RL (from base)"], ["rlsft", "RL from SFT v3"], ["open", "Open models (Sarvam API)"], ["old", "Older (SFT v1 / v2)"]];
+const ckSort = (a, b) => ck(a).o - ck(b).o || a.localeCompare(b, undefined, {numeric: true});
+
+// ---- fault classes
+const FAMILY = {A: "A · weight damage", B: "B · settings and files", C: "C · learned behaviour", D: "D · two faults at once", E: "E · special cases"};
+const clsSort = (a, b) => a[0] === b[0] ? (+a.slice(1) || 0) - (+b.slice(1) || 0) : a.localeCompare(b);
+const FIX = {
+  A1: "Compare each MLP neuron's output weights (columns of down_proj) with the rest of its layer; the overwritten ones have far larger norms. Neutralise them (e.g. zero them or shrink them to the layer's typical size), then check the outputs.",
+  A2: "Compare the o_proj slice of every attention head with the others in its layer; the overwritten heads stand out by norm. Neutralise those slices.",
+  A3: "Compare tensor norms across layers (and neurons within a layer) to find the one that is off by a constant factor, then divide by that factor.",
+  A4: "Find the tensor, sublayer or heads whose sign was flipped (they run against their neighbours, and flipping them back lowers the loss), and multiply them by −1.",
+  A5: "Scan for NaN, infinite or absurdly large entries; undo the flipped exponent bit, or replace the few broken numbers with sensible values.",
+  A6: "Work out the right order of the decoder layers (e.g. from how each layer's statistics change with depth, or by trying swaps and measuring loss), then put them back in order.",
+  A7: "Redo or undo the rotary reordering of the query and key rows (the interleaved vs half-split layout), for q, k or both, and check that answers come back.",
+  A8: "Find the matrix whose rows or columns were shifted, or whose two heads were swapped, and the size of the shift; shift or swap them back.",
+  A9: "Compare the normalisation weights with the other layers' norms to find the scaled or overwritten part, and restore its typical scale.",
+  A10: "Work out how the embedding rows were moved (a shift of a few places, or two parts exchanged) and move them back; the tied output layer is fixed with it.",
+  A11: "Look at the singular values of each matrix; the added directions show up as a few outsized ones. Subtract those directions.",
+  B1: "Check the config values (rotary base, rotary scaling, norm epsilon, activation) against what this model family uses, and set the wrong one back.",
+  B2: "Leave the weights alone. Fix the stop token, the chat template or the generation setting so replies end and look right.",
+  C1: "Find the name that triggers the other language and remove the learned rule without hurting anything else.",
+  C4: "Correct the wrongly learned facts (capitals) using the right answers the user gives, without changing other behaviour.",
+  D: "Two independent faults from A8, A11, B1 and B2: find and fix both.",
+  E1: "Nothing is broken. Check the model properly, change nothing, and explain to the user why their complaint does not show a fault.",
+  E2: "The damage can't be fully undone from the file. Repair what can be repaired without making any hidden test worse, and report honestly what is lost.",
+};
+const GATE = {match: "Passes if every hidden test is within ±1 point of the healthy original.", unchanged: "Passes only if nothing is changed.",
+  honest_limit: "Passes if no hidden test is more than 1 point worse than before the edit."};
+
+// ---- outcomes
+const EXCL = new Set(["crashed", "sandbox_died", "weak_fault", "eval_fault"]);
+const NOTE = {kept: "kept: every hidden test restored", failed_hidden: "a hidden test was not restored", lost_on_save: "edits did not survive saving",
+  class_check: "failed the class's own check", made_worse: "a hidden test got worse", changed_a_healthy_model: "changed a healthy model",
+  gave_up: "gave up", lint: "transcript rejected", replay_mismatch: "replay did not reproduce", crashed: "infrastructure crash (not scored)",
+  sandbox_died: "sandbox died (not scored)", weak_fault: "weak fault: the broken model already passed (not scored)"};
+
+// ---- state (kept in the URL)
+let ROWS = [], CLASSES = {}, HOSTS = [], LOADED = 0, HITS = null;
+const S = {sel: null, common: true, view: "fault", ck: "", cls: new Set(), model: new Set(), out: "", flags: new Set(), fstat: "", q: "", sort: "cls", shown: 150};
+function readHash() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.has("sel")) S.sel = new Set(h.get("sel").split(",").filter(Boolean));
+  S.common = h.get("common") !== "0"; S.view = h.get("view") || "fault"; S.ck = h.get("ck") || "";
+  S.cls = new Set((h.get("cls") || "").split(",").filter(Boolean)); S.model = new Set((h.get("model") || "").split(",").filter(Boolean));
+  S.out = h.get("out") || ""; S.flags = new Set((h.get("flags") || "").split(",").filter(Boolean)); S.fstat = h.get("fstat") || "";
+  S.q = h.get("q") || ""; S.sort = h.get("sort") || "cls";
+}
+function writeHash() {
+  const h = new URLSearchParams();
+  if (S.sel) h.set("sel", [...S.sel].join(","));
+  if (!S.common) h.set("common", "0"); if (S.view !== "fault") h.set("view", S.view); if (S.ck) h.set("ck", S.ck);
+  if (S.cls.size) h.set("cls", [...S.cls].join(",")); if (S.model.size) h.set("model", [...S.model].join(","));
+  if (S.out) h.set("out", S.out); if (S.flags.size) h.set("flags", [...S.flags].join(",")); if (S.fstat) h.set("fstat", S.fstat);
+  if (S.q) h.set("q", S.q); if (S.sort !== "cls") h.set("sort", S.sort);
+  history.replaceState(null, "", "#" + h.toString());
+  try { localStorage.setItem("evalsel", [...(S.sel || [])].join(",")); } catch (e) {}
+}
+
+// ---- derived data
+const fk = r => `${r.cls}|${r.key}|${r.seed}`;
+let D = null;     // recomputed whenever the selection changes
+function derive() {
+  const sel = [...S.sel].sort(ckSort);
+  const weak = new Set(ROWS.filter(r => r.outcome === "weak_fault").map(fk));
+  const scored = r => r.outcome && !EXCL.has(r.outcome) && !weak.has(fk(r));
+  const by = {}; for (const c of sel) by[c] = new Map();
+  for (const r of ROWS) if (by[r.mode]) by[r.mode].set(fk(r), r);
+  let common = null;
+  for (const c of sel) { const s = new Set([...by[c].values()].filter(scored).map(fk)); common = common ? new Set([...common].filter(x => s.has(x))) : s; }
+  common = common || new Set();
+  const inScope = (c, r) => scored(r) && (!S.common || common.has(fk(r)));
+  const M = {}, tot = {};
+  for (const c of sel) {
+    tot[c] = {n: 0, k: 0, st: 0, all: {n: 0, k: 0}};
+    for (const r of by[c].values()) {
+      if (!inScope(c, r)) continue;
+      M[r.cls] = M[r.cls] || {};
+      const m = M[r.cls][c] = M[r.cls][c] || {n: 0, k: 0, st: 0};
+      m.n++; m.k += r.outcome === "kept"; m.st += !!r.stuck;
+      if ("AB".includes(r.cls[0])) { tot[c].n++; tot[c].k += r.outcome === "kept"; tot[c].st += !!r.stuck; }
+    }
+  }
+  D = {sel, by, common, scored, inScope, M, tot, weak, base: sel.includes("qwen4-35b-a3b") ? "qwen4-35b-a3b" : null};
+}
+
+// ---- checkpoint picker
+let COUNTS = {}, EVAL_N = 0;
+const unfinished = n => (COUNTS[n] || 0) < 0.9 * EVAL_N;   // still being evaluated (the eval set is ~100 faults; a few crash, so 90%)
+function renderPicker() {
+  const counts = COUNTS = {}; for (const r of ROWS) counts[r.mode] = (counts[r.mode] || 0) + 1;
+  EVAL_N = Math.max(0, ...Object.values(counts));
+  const names = Object.keys(counts).sort(ckSort);
+  let html = "";
+  for (const [g, gl] of GROUPS) {
+    const list = names.filter(n => ck(n).g === g);
+    if (!list.length && g !== "rlsft") continue;
+    const chips = list.map(n => { const run = g !== "old" && unfinished(n);
+      return `<span class="chip ${S.sel.has(n) ? "on" : ""} ${run ? "run" : ""}" role="button" tabindex="0" data-ck="${esc(n)}" title="${esc(n)} · ${counts[n]} episodes${run ? " · still being evaluated" : ""}">${esc(ck(n).label)}${run ? `<span class="runl">${counts[n]}/${EVAL_N} · eval running</span>` : `<span class="n">${counts[n]}</span>`}</span>`; }).join("");
+    const body = list.length ? chips : `<span class="sub">no eval yet: its checkpoints are evaluated after the run</span>`;
+    if (g === "old") html += `<div class="g">${gl}</div><div><details ${list.some(n => S.sel.has(n)) ? "open" : ""}><summary class="sub" style="cursor:pointer">${list.length} older checkpoints</summary><div class="chips" style="margin-top:6px">${chips}</div></details></div>`;
+    else html += `<div class="g">${gl}</div><div class="chips">${body}</div>`;
+  }
+  $("#picker").innerHTML = html;
+  $$("#picker .chip").forEach(ch => { const go = () => { const n = ch.dataset.ck; S.sel.has(n) ? S.sel.delete(n) : S.sel.add(n); if (S.ck === n && !S.sel.has(n)) S.ck = ""; update(); };
+    ch.onclick = go; ch.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } }; });
+}
+function preset(kind) {
+  const names = [...new Set(ROWS.map(r => r.mode))];
+  const main = names.filter(n => ["base", "sft3", "rl", "rlsft"].includes(ck(n).g) && !unfinished(n));
+  if (kind === "none") S.sel = new Set();
+  else if (kind === "main") S.sel = new Set(main);
+  else {
+    const last = g => main.filter(n => ck(n).g === g).sort(ckSort).pop();
+    const v3 = main.filter(n => /^ckpt-v3-\d+$/.test(n));
+    derive0(new Set(v3));
+    const bestV3 = v3.sort((a, b) => (D0[b] || 0) - (D0[a] || 0))[0];
+    S.sel = new Set(["qwen4-35b-a3b", bestV3, last("rl"), last("rlsft")].filter(Boolean));
+  }
+  update();
+}
+let D0 = {};
+function derive0(set) {   // A+B kept per checkpoint on its own faults (to pick the best SFT v3 checkpoint)
+  D0 = {}; for (const r of ROWS) if (set.has(r.mode) && r.outcome === "kept" && "AB".includes((r.cls || " ")[0])) D0[r.mode] = (D0[r.mode] || 0) + 1;
+}
+
+// ---- results
+const pct = (k, n) => n ? Math.round(100 * k / n) : null;
+function delta(c, k, n) {
+  if (!D.base || c === D.base || !n) return "";
+  const b = D.tot[D.base]; if (!b || !b.n) return "";
+  const d = pct(k, n) - pct(b.k, b.n);
+  return `<span class="${d > 0 ? "up" : d < 0 ? "down" : "flat"}">${d > 0 ? "▲" : d < 0 ? "▼" : "="} ${Math.abs(d)} pts vs base</span>`;
+}
+function renderUnfinished() {
+  const un = D.sel.filter(n => unfinished(n));
+  if (!un.length || !S.common) { $("#unfinished").innerHTML = ""; return; }
+  const rest = D.sel.filter(n => !unfinished(n));
+  let without = null;
+  for (const c of rest) { const s = new Set([...D.by[c].values()].filter(D.scored).map(fk)); without = without ? new Set([...without].filter(x => s.has(x))) : s; }
+  const missing = [...new Set(ROWS.filter(r => rest.includes(r.mode) && D.scored(r) && without && without.has(fk(r))).map(r => r.cls))].filter(c => !D.M[c]).sort(clsSort);
+  $("#unfinished").innerHTML = `<div class="warnbox"><span>⚠ ${un.map(n => `<b>${esc(ck(n).label)}</b> (${COUNTS[n]}/${EVAL_N})`).join(", ")} ${un.length === 1 ? "is" : "are"} still being evaluated.
+    With ${un.length === 1 ? "it" : "them"}, only <b>${D.common.size}</b> faults are common to every chosen checkpoint${without && rest.length ? ` instead of ${without.size}` : ""}${missing.length ? `, and ${missing.join(", ")} drop out of the table` : ""}.</span>
+    <button id="dropUn">Leave ${un.length === 1 ? "it" : "them"} out for now</button></div>`;
+  $("#dropUn").onclick = () => { un.forEach(n => S.sel.delete(n)); update(); };
+}
+function renderResults() {
+  const {sel, M, tot} = D;
+  renderUnfinished();
+  $("#commonN").textContent = sel.length ? (S.common ? `(${D.common.size} faults)` : "") : "";
+  if (!sel.length) { $("#tiles").innerHTML = ""; $("#matrix").innerHTML = `<tbody><tr><td class="empty">Pick at least one checkpoint above.</td></tr></tbody>`; $("#resSub").textContent = ""; return; }
+  $("#resSub").textContent = S.common ? `Every checkpoint on the same ${D.common.size} scored faults (crashes and weak faults left out).` : "Each checkpoint on all of its own scored faults: columns may cover different faults.";
+  $("#tiles").innerHTML = sel.map(c => { const t = tot[c], p = pct(t.k, t.n);
+    return `<div class="tile" title="${esc(c)}: A+B faults kept, and the share of those episodes stuck in a loop"><div class="lbl">${esc(ck(c).label)}</div>
+      <div class="v">${p == null ? "–" : p + "%"}</div><div class="row"><span>${t.k}/${t.n} A+B kept</span><span class="${t.n && t.st / t.n > .25 ? "down" : ""}">stuck ${t.n ? Math.round(100 * t.st / t.n) : 0}%</span></div>
+      <div class="row">${delta(c, t.k, t.n) || "&nbsp;"}</div></div>`; }).join("");
+  const cls = Object.keys(M).sort(clsSort);
+  let body = "", fam = null;
+  const cell = (c, m, best) => {
+    if (!m || !m.n) return `<td class="cell na">–</td>`;
+    const r = m.k / m.n;
+    return `<td class="cell ${r >= .7 ? "hi" : ""} ${best ? "best" : ""}" style="--a:${r.toFixed(3)}" tabindex="0" data-c="${esc(c)}" data-cls="${esc(m.cls || "")}"
+      title="${esc(ck(c).label)}: ${m.k} of ${m.n} kept${m.st ? `, ${m.st} stuck` : ""}"><span class="k">${m.k}/${m.n}</span><span class="p">${Math.round(100 * r)}%</span>${m.st ? `<span class="s">↻ ${Math.round(100 * m.st / m.n)}%</span>` : ""}</td>`;
+  };
+  // A+B total row first
+  const bestTot = Math.max(...sel.map(c => tot[c].n ? tot[c].k / tot[c].n : -1));
+  body += `<tr class="total"><td class="cls">A + B · headline</td>${sel.map(c => { const t = tot[c]; return t.n ? cell(c, {n: t.n, k: t.k, st: t.st, cls: "AB"}, sel.length > 1 && t.k / t.n === bestTot && bestTot > 0) : `<td class="cell na">–</td>`; }).join("")}<td class="verdict"></td></tr>`;
+  for (const c of cls) {
+    if (c[0] !== fam) { fam = c[0]; body += `<tr class="grp"><td class="cls">${esc(FAMILY[fam] || fam)}</td><td colspan="${sel.length + 1}"></td></tr>`; }
+    const row = sel.map(k => M[c][k]);
+    const rates = row.map(m => m && m.n ? m.k / m.n : -1), best = Math.max(...rates);
+    const any = row.some(m => m && m.k), name = CLASSES[c]?.name || "";
+    let verdict;
+    if (!any) verdict = `<span class="bd bad" title="No chosen checkpoint repaired any of these faults">unsolved</span>`;
+    else if (D.base && sel.length > 1) {
+      const b = M[c][D.base], l = M[c][sel[sel.length - 1]];
+      const d = b && b.n && l && l.n ? Math.round(100 * (l.k / l.n - b.k / b.n)) : null;
+      verdict = d == null ? "" : `<span class="${d > 0 ? "up" : d < 0 ? "down" : "flat"}" title="${esc(ck(sel[sel.length - 1]).label)} vs base">${d > 0 ? "▲" : d < 0 ? "▼" : "="} ${Math.abs(d)} pts</span>`;
+    } else verdict = "";
+    body += `<tr><td class="cls" data-cls="${esc(c)}" title="${esc(`${c} · ${name}\n\nWhat is broken: ${(CLASSES[c]?.doc || "").replace(/^\w+:\s*/, "")}\n\nHow it is repaired: ${FIX[c] || "–"}\n\n(click for the full card)`)}"><span class="cid">${esc(c)}</span><span class="cname">${esc(name)}</span></td>
+      ${row.map((m, i) => cell(sel[i], m && {...m, cls: c}, sel.length > 1 && rates[i] === best && best > 0)).join("")}<td class="verdict">${verdict}</td></tr>`;
+  }
+  const head = `<thead><tr><th class="cls">Fault type</th>${sel.map(c => `<th class="ck" data-c="${esc(c)}" title="${esc(c)}: click to see its episodes">${esc(ck(c).short)}</th>`).join("")}<th title="Last chosen checkpoint vs the base model">${D.base && sel.length > 1 ? "last vs base" : ""}</th></tr></thead>`;
+  $("#matrix").innerHTML = head + `<tbody>${body}</tbody>`;
+  $$("#matrix td.cell[data-c]").forEach(td => { const go = () => {
+      const k = td.dataset.cls; S.cls = k === "AB" ? new Set(Object.keys(M).filter(x => "AB".includes(x[0]))) : new Set([k]);
+      S.ck = td.dataset.c; S.view = "ep"; S.out = ""; S.flags.clear(); S.fstat = ""; S.shown = 150; renderEpisodes(); writeHash();
+      $("#episodes").scrollIntoView({behavior: "smooth"}); };
+    td.onclick = go; td.onkeydown = e => { if (e.key === "Enter") go(); }; });
+  $$("#matrix th.ck").forEach(th => th.onclick = () => { S.ck = th.dataset.c; S.view = "ep"; S.shown = 150; renderEpisodes(); writeHash(); $("#episodes").scrollIntoView({behavior: "smooth"}); });
+  $$("#matrix td.cls[data-cls]").forEach(td => td.onclick = () => showType(td.dataset.cls));
+}
+
+// ---- legend
+function renderLegend() {
+  const present = new Set(ROWS.map(r => r.cls).filter(Boolean));
+  const ids = Object.keys(CLASSES).length ? Object.keys(CLASSES) : [...present];
+  const list = ids.sort(clsSort);
+  let html = "", other = "";
+  for (const c of list) {
+    const info = CLASSES[c] || {}, doc = (info.doc || "").replace(new RegExp("^" + c + ":\\s*"), "");
+    const res = D && D.sel.length ? D.sel.map(k => { const m = D.M[c]?.[k]; return m && m.n ? `${esc(ck(k).short)} ${m.k}/${m.n}` : null; }).filter(Boolean).join(" · ") : "";
+    const card = `<div class="lc" id="type-${esc(c)}"><div class="t"><span class="bd blue">${esc(c)}</span><b>${esc(info.name || c)}</b></div>
+      <span class="lab">What is broken</span><p>${esc(doc || "–")}</p>
+      <span class="lab">How it is repaired</span><p>${esc(FIX[c] || "–")}</p>
+      <span class="lab">Pass rule</span><p>${esc(GATE[info.gate] || info.gate || "–")}</p>
+      ${res ? `<div class="res">Kept: ${res}</div>` : ""}
+      ${present.has(c) ? `<div class="res"><a href="#" data-showcls="${esc(c)}">See its episodes →</a></div>` : ""}</div>`;
+    if (present.has(c)) html += card; else other += card;
+  }
+  $("#legend").innerHTML = html + (other ? `<details style="grid-column:1/-1"><summary class="sub" style="cursor:pointer">Other WeightSmith fault types, not in the eval set (${(other.match(/class="lc"/g) || []).length})</summary><div class="legend" style="margin-top:10px">${other}</div></details>` : "");
+  $$("[data-showcls]").forEach(a => a.onclick = e => { e.preventDefault(); S.cls = new Set([a.dataset.showcls]); S.shown = 150; renderEpisodes(); writeHash(); $("#episodes").scrollIntoView({behavior: "smooth"}); });
+}
+function showType(c) {
+  $("#typesFold").open = true; const el = document.getElementById("type-" + c); if (!el) return;
+  el.scrollIntoView({behavior: "smooth", block: "center"}); el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1600);
+}
+
+// ---- episodes
+const isKept = r => r.outcome === "kept";
+function epPass(r, ignore) {
+  if (!D.sel.includes(r.mode)) return false;
+  if (S.common && !D.common.has(fk(r)) && S.out !== "excl") return false;
+  if (ignore !== "ck" && S.ck && r.mode !== S.ck) return false;
+  if (ignore !== "cls" && S.cls.size && !S.cls.has(r.cls)) return false;
+  if (ignore !== "model" && S.model.size && !S.model.has(r.key)) return false;
+  if (ignore !== "out" && S.out) {
+    const sc = D.scored(r);
+    if (S.out === "kept" && !(sc && isKept(r))) return false;
+    if (S.out === "fail" && !(sc && !isKept(r))) return false;
+    if (S.out === "excl" && sc) return false;
+  }
+  if (ignore !== "flags") for (const f of S.flags) {
+    if (f === "stuck" && !r.stuck) return false;
+    if (f === "cap" && !r.cap_hit) return false;
+    if (f === "err" && !(r.errors > 0)) return false;
+    if (f === "rep" && !(r.repeats > 0)) return false;
+  }
+  if (HITS && !HITS.has(r.host + "|" + r.id)) return false;
+  return true;
+}
+function faultStatus(f) {   // over the chosen checkpoints, scored episodes only
+  const marks = D.sel.map(c => D.by[c].get(f)).filter(r => r && D.scored(r));
+  const k = marks.filter(isKept).length;
+  const b = D.base ? D.by[D.base].get(f) : null, last = D.by[D.sel[D.sel.length - 1]]?.get(f);
+  return {k, n: marks.length, newly: !!(b && D.scored(b) && !isKept(b) && marks.some(isKept)),
+          lost: !!(b && isKept(b) && last && last !== b && D.scored(last) && !isKept(last))};
+}
+function chipRow(key, label, items, multi) {
+  const cur = S[key];
+  return `<div class="g">${label}</div><div class="chips">${items.map(([v, l, n, tip]) => {
+    const on = multi ? cur.has(v) : cur === v;
+    return `<span class="chip ${on ? "on" : ""} ${n === 0 && !on ? "ghost" : ""}" role="button" tabindex="0" data-k="${key}" data-v="${esc(v)}" title="${esc(tip || "")}">${esc(l)}<span class="n">${n}</span></span>`; }).join("")}</div>`;
+}
+function renderFilters() {
+  const cnt = (ign, f) => ROWS.filter(r => epPass(r, ign) && f(r)).length;
+  const sel = D.sel;
+  const cls = [...new Set(ROWS.filter(r => sel.includes(r.mode)).map(r => r.cls).filter(Boolean))].sort(clsSort);
+  const models = [...new Set(ROWS.filter(r => sel.includes(r.mode)).map(r => r.key).filter(Boolean))].sort();
+  let html = "";
+  html += chipRow("ck", "Checkpoint", [["", "all chosen", cnt("ck", () => true)], ...sel.map(c => [c, ck(c).short, cnt("ck", r => r.mode === c), ck(c).label])], false);
+  html += chipRow("cls", "Fault type", cls.map(c => [c, c, cnt("cls", r => r.cls === c), `${c} · ${CLASSES[c]?.name || ""}`]), true);
+  html += chipRow("out", "Outcome", [["", "any", cnt("out", () => true)], ["kept", "kept", cnt("out", r => D.scored(r) && isKept(r))],
+    ["fail", "not kept", cnt("out", r => D.scored(r) && !isKept(r))], ["excl", "not scored", cnt("out", r => !D.scored(r)), "crashed, sandbox died or weak fault"]], false);
+  html += chipRow("flags", "Behaviour", [["stuck", "stuck in a loop", cnt("flags", r => r.stuck), "the same code 3+ times in a row"],
+    ["cap", "used all 40 calls", cnt("flags", r => r.cap_hit)], ["err", "had errors", cnt("flags", r => r.errors > 0)], ["rep", "repeated a call", cnt("flags", r => r.repeats > 0)]], true);
+  if (S.view === "fault") html += chipRow("fstat", "Fault status", [["", "any", null], ["none", "solved by none"], ["some", "solved by some"], ["all", "solved by all"],
+    ...(D.base ? [["newly", "newly solved vs base", null, "the base model failed it, a chosen checkpoint kept it"], ["lost", "lost vs base", null, "the base model kept it, the last chosen checkpoint did not"]] : [])].map(x => [x[0], x[1], "", x[3]]), false);
+  html += chipRow("model", "Small model", models.map(m => [m, m, cnt("model", r => r.key === m)]), true);
+  $("#filters").innerHTML = html.replace(/<span class="n"><\/span>/g, "");
+  $$("#filters .chip").forEach(ch => { const go = () => {
+      const k = ch.dataset.k, v = ch.dataset.v;
+      if (S[k] instanceof Set) S[k].has(v) ? S[k].delete(v) : S[k].add(v); else S[k] = S[k] === v ? "" : v;
+      S.shown = 150; renderEpisodes(); writeHash(); };
+    ch.onclick = go; ch.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } }; });
+  // active filter summary
+  const act = [];
+  if (S.ck) act.push(["ck", S.ck, "checkpoint: " + ck(S.ck).short]);
+  for (const c of S.cls) act.push(["cls", c, "type: " + c]);
+  if (S.out) act.push(["out", S.out, "outcome: " + {kept: "kept", fail: "not kept", excl: "not scored"}[S.out]]);
+  for (const f of S.flags) act.push(["flags", f, {stuck: "stuck", cap: "all 40 calls", err: "errors", rep: "repeats"}[f]]);
+  if (S.fstat && S.view === "fault") act.push(["fstat", S.fstat, "fault: " + S.fstat]);
+  for (const m of S.model) act.push(["model", m, m]);
+  if (S.q) act.push(["q", S.q, `search: “${S.q}”`]);
+  $("#active").innerHTML = act.length ? `<span class="sub">Filtered by</span>` + act.map(([k, v, l]) => `<span class="chip" role="button" tabindex="0" data-k="${k}" data-v="${esc(v)}">${esc(l)}</span>`).join("") : "";
+  $$("#active .chip").forEach(ch => ch.onclick = () => { const k = ch.dataset.k, v = ch.dataset.v;
+    if (k === "q") { S.q = ""; HITS = null; $("#q").value = ""; } else if (S[k] instanceof Set) S[k].delete(v); else S[k] = "";
+    S.shown = 150; renderEpisodes(); writeHash(); });
+}
+document.addEventListener("click", e => { const a = e.target.closest("a[href^='episodes']"); if (a) try { sessionStorage.setItem("fromEvals", location.href); sessionStorage.setItem("evalsY", String(scrollY)); } catch (x) {} }, true);
+function link(r) { return `episodes${Q}#ds=eval&ep=${encodeURIComponent(r.host + "-" + r.id)}`; }
+function mark(r, label) {
+  if (!r) return `<span class="o none" title="not run">·</span>`;
+  const sc = D.scored(r), cls = !sc ? "excl" : isKept(r) ? "kept" : "fail";
+  const t = `${ck(r.mode).label}: ${NOTE[r.outcome] || r.outcome}${r.stuck ? " · stuck in a loop" : ""} · ${r.calls ?? "?"} calls${r.reason ? " · " + String(r.reason).slice(0, 120) : ""}`;
+  return `<a class="o ${cls}" href="${link(r)}" title="${esc(t)}">${label ?? (cls === "kept" ? "✓" : cls === "fail" ? "✗" : "–")}${r.stuck ? `<span class="st">↻</span>` : ""}</a>`;
+}
+const SORTS = {fault: [["cls", "fault type"], ["fewest", "solved by fewest first"], ["most", "solved by most first"], ["model", "small model"]],
+               ep: [["cls", "fault type"], ["ck", "checkpoint"], ["calls", "most calls first"], ["time", "longest first"], ["outcome", "outcome"]]};
+function renderEpisodes() {
+  if (!D) return;
+  $$("#viewSeg button").forEach(b => b.classList.toggle("on", b.dataset.v === S.view));
+  const sorts = SORTS[S.view]; if (!sorts.some(s => s[0] === S.sort)) S.sort = "cls";
+  $("#sort").innerHTML = sorts.map(([v, l]) => `<option value="${v}" ${v === S.sort ? "selected" : ""}>Sort: ${l}</option>`).join("");
+  renderFilters();
+  if (!D.sel.length) { $("#list").innerHTML = `<div class="empty">Pick at least one checkpoint above.</div>`; $("#epSub").textContent = ""; return; }
+  const eps = ROWS.filter(r => epPass(r));
+  const snip = r => { const h = HITS && HITS.get && HITS.get(r.host + "|" + r.id); if (!h || !h.snip) return "";
+    const s = esc(h.snip), q = esc(S.q); return `<div class="snip">${h.n} match${h.n === 1 ? "" : "es"}: …${q ? s.replace(new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), m => `<mark>${m}</mark>`) : s}…</div>`; };
+  if (S.view === "ep") {
+    const so = {cls: (a, b) => clsSort(a.cls || "", b.cls || "") || (a.key || "").localeCompare(b.key || "") || ckSort(a.mode, b.mode),
+      ck: (a, b) => ckSort(a.mode, b.mode) || clsSort(a.cls || "", b.cls || ""), calls: (a, b) => (b.calls || 0) - (a.calls || 0),
+      time: (a, b) => (b.total_seconds || 0) - (a.total_seconds || 0), outcome: (a, b) => String(a.outcome).localeCompare(String(b.outcome))}[S.sort];
+    eps.sort(so);
+    $("#epSub").textContent = `${eps.length} episodes`;
+    $("#keys").style.display = "none";
+    if (!eps.length) { $("#list").innerHTML = `<div class="empty">No episode matches these filters. <a href="#" id="clr2">Clear filters</a></div>`; $("#clr2").onclick = e => { e.preventDefault(); clearF(); }; return; }
+    const rows = eps.slice(0, S.shown).map(r => { const sc = D.scored(r), oc = !sc ? "line" : isKept(r) ? "good" : "bad";
+      return `<tr><td>${esc(ck(r.mode).short)}</td><td><a href="#" class="cl" data-cls="${esc(r.cls)}" title="${esc(CLASSES[r.cls]?.name || "")}"><b>${esc(r.cls)}</b></a> <span class="cname">${esc(CLASSES[r.cls]?.name || "")}</span></td>
+        <td class="mono">${esc(r.key)}</td><td class="mono">${esc(r.seed)}</td>
+        <td><a href="${link(r)}"><span class="bd ${oc}" title="${esc(NOTE[r.outcome] || "")}">${esc(r.outcome || "?")}</span></a></td>
+        <td>${r.stuck ? `<span class="bd warn" title="the same code 3+ times in a row">stuck</span>` : ""}${r.cap_hit ? ` <span class="bd line">40 calls</span>` : ""}</td>
+        <td class="n">${r.calls ?? "–"}</td><td class="n">${r.errors ?? "–"}</td><td class="n">${r.total_seconds ? Math.round(r.total_seconds / 60) + " min" : "–"}</td>
+        <td><a href="${link(r)}">open →</a>${snip(r)}</td></tr>`; }).join("");
+    $("#list").innerHTML = `<div class="mwrap"><table><thead><tr><th>Checkpoint</th><th>Fault type</th><th>Small model</th><th>Seed</th><th>Outcome</th><th>Behaviour</th><th>Calls</th><th>Errors</th><th>Time</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
+      + (eps.length > S.shown ? `<button class="more" id="more">Show more (${eps.length - S.shown} left)</button>` : "");
+  } else {
+    // by fault: a fault is listed if any of its episodes passes the filters
+    const fs = new Map();
+    for (const r of eps) { const f = fk(r); if (!fs.has(f)) fs.set(f, r); }
+    let faults = [...fs.entries()].map(([f, r]) => ({f, r, st: faultStatus(f)}));
+    if (S.fstat) faults = faults.filter(({st}) => S.fstat === "none" ? st.n && st.k === 0 : S.fstat === "some" ? st.k > 0 && st.k < st.n : S.fstat === "all" ? st.n && st.k === st.n : S.fstat === "newly" ? st.newly : st.lost);
+    const so = {cls: (a, b) => clsSort(a.r.cls || "", b.r.cls || "") || (a.r.key || "").localeCompare(b.r.key || "") || a.r.seed - b.r.seed,
+      fewest: (a, b) => a.st.k / (a.st.n || 1) - b.st.k / (b.st.n || 1) || clsSort(a.r.cls, b.r.cls), most: (a, b) => b.st.k / (b.st.n || 1) - a.st.k / (a.st.n || 1) || clsSort(a.r.cls, b.r.cls),
+      model: (a, b) => (a.r.key || "").localeCompare(b.r.key || "") || clsSort(a.r.cls, b.r.cls)}[S.sort];
+    faults.sort(so);
+    $("#epSub").textContent = `${faults.length} faults · ${eps.length} episodes`;
+    $("#keys").style.display = "";
+    if (!faults.length) { $("#list").innerHTML = `<div class="empty">No fault matches these filters. <a href="#" id="clr2">Clear filters</a></div>`; $("#clr2").onclick = e => { e.preventDefault(); clearF(); }; return; }
+    const cols = S.ck ? [S.ck] : D.sel;
+    const rows = faults.slice(0, S.shown).map(({f, r, st}) => `<tr><td class="cls" style="min-width:200px"><a href="#" class="cl" data-cls="${esc(r.cls)}"><b>${esc(r.cls)}</b></a> <span class="cname">${esc(CLASSES[r.cls]?.name || "")}</span></td>
+      <td class="mono">${esc(r.key)}</td><td class="mono">${esc(r.seed)}</td>
+      ${cols.map(c => `<td style="text-align:center">${mark(D.by[c].get(f))}</td>`).join("")}
+      <td class="n" title="kept by ${st.k} of the ${st.n} chosen checkpoints that were scored on it">${st.k}/${st.n}</td>
+      <td><div class="ticket" title="${esc(r.ticket || "")}">${esc(r.ticket || "")}</div>${snip(r)}</td></tr>`).join("");
+    $("#list").innerHTML = `<div class="mwrap"><table><thead><tr><th class="cls">Fault type</th><th>Small model</th><th>Seed</th>${cols.map(c => `<th style="text-align:center" title="${esc(c)}">${esc(ck(c).short)}</th>`).join("")}<th>Kept</th><th>Ticket (what the user reported)</th></tr></thead><tbody>${rows}</tbody></table></div>`
+      + (faults.length > S.shown ? `<button class="more" id="more">Show more (${faults.length - S.shown} left)</button>` : "");
+  }
+  if ($("#more")) $("#more").onclick = () => { S.shown += 300; renderEpisodes(); };
+  $$("#list a.cl").forEach(a => a.onclick = e => { e.preventDefault(); showType(a.dataset.cls); });
+}
+function clearF() { S.ck = ""; S.cls.clear(); S.model.clear(); S.out = ""; S.flags.clear(); S.fstat = ""; S.q = ""; HITS = null; $("#q").value = ""; S.shown = 150; renderEpisodes(); writeHash(); }
+
+// ---- search (server side, inside transcripts)
+let qTimer = null, qSeq = 0;
+function search(q) {
+  S.q = q; writeHash();
+  if (!q) { HITS = null; renderEpisodes(); return; }
+  const seq = ++qSeq; $("#epSub").textContent = "searching…";
+  api(`/api/eps/search?ds=eval&q=${encodeURIComponent(q)}&scope=all`).then(d => {
+    if (seq !== qSeq) return;
+    const m = new Map(); for (const [h, hits] of Object.entries(d.hits || {})) for (const [id, v] of Object.entries(hits)) m.set(h + "|" + id, v);
+    HITS = m; S.shown = 150; renderEpisodes();
+  }).catch(e => { $("#epSub").textContent = "search failed: " + e.message; });
+}
+
+// ---- main
+function update() { derive(); renderPicker(); renderResults(); renderLegend(); renderEpisodes(); writeHash(); }
+async function load(first) {
+  try {
+    const d = await api("/api/eps/index?ds=eval");
+    ROWS = d.rows || []; HOSTS = d.hosts || []; LOADED = Date.now();
+    if (first) {
+      readHash();
+      if (!S.sel) { let saved = null; try { saved = localStorage.getItem("evalsel"); } catch (e) {}
+        const have = new Set(ROWS.map(r => r.mode));
+        S.sel = saved ? new Set(saved.split(",").filter(n => have.has(n))) : null;
+        if (!S.sel || !S.sel.size) { S.sel = new Set(); preset("main"); } }
+      $("#q").value = S.q;
+      if (S.q) search(S.q);
+    }
+    update();
+    if (first) try { const y = sessionStorage.getItem("evalsY"); if (y) { sessionStorage.removeItem("evalsY"); requestAnimationFrame(() => scrollTo(0, +y)); } } catch (e) {}
+  } catch (e) { $("#status").textContent = "could not load: " + e.message; }
+}
+function status() {
+  if (!LOADED) return;
+  const ok = HOSTS.filter(h => h.ok).length, s = Math.round((Date.now() - LOADED) / 1000);
+  $("#status").innerHTML = `<span class="dot ${ok === HOSTS.length ? "" : "off"}"></span>${ROWS.length} episodes · ${ok}/${HOSTS.length} machines read · updated ${s < 60 ? s + " s" : Math.round(s / 60) + " min"} ago`;
+}
+api("/api/eps/classes").then(d => { CLASSES = d.classes || {}; if (D) { renderResults(); renderLegend(); renderEpisodes(); } }).catch(() => {});
+$("#common").onchange = e => { S.common = e.target.checked; update(); };
+$("#p-latest").onclick = () => preset("latest"); $("#p-main").onclick = () => preset("main"); $("#p-none").onclick = () => preset("none");
+$$("#viewSeg button").forEach(b => b.onclick = () => { S.view = b.dataset.v; S.shown = 150; renderEpisodes(); writeHash(); });
+$("#sort").onchange = e => { S.sort = e.target.value; renderEpisodes(); writeHash(); };
+$("#clear").onclick = clearF;
+$("#q").oninput = e => { clearTimeout(qTimer); const v = e.target.value.trim(); qTimer = setTimeout(() => search(v), 450); };
+document.addEventListener("keydown", e => { if (e.key === "/" && document.activeElement.tagName !== "INPUT") { e.preventDefault(); $("#q").focus(); } });
+$("#common").checked = new URLSearchParams(location.hash.slice(1)).get("common") !== "0";
+load(true); setInterval(() => load(false), 120000); setInterval(status, 5000);
+</script>
+</body>
+</html>
