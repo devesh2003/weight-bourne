@@ -83,6 +83,7 @@ pre,.scroll{overflow-x:auto}
 <section>
 <h2>How to read this</h2>
 <ul class="notes">
+<li>The two floors are not models. Every task ships a <b>reference</b> solution, written by the task authors from the task's private ground truth, and a <b>baseline</b>, a simple non-agent method such as magnitude pruning or an untrained init. They show a task is solvable and not trivial. 10 tasks have no reference run (TR02-LOOP-001 to 004, TR02-SYC-003/004, TR03-PAIR-002 to 005), so 0.892 is a mean over the other 32 tasks and is not directly comparable to the models' 42-task means.</li>
 <li>Each A+B fault is about 1.2 points. A gap of 5 points is about 4 faults, so differences under that are within noise.</li>
 <li>WeightBench for our checkpoints is one sample per task. The step-32 gain over the base (0.294 vs 0.267) is small for one sample.</li>
 <li>"Ignoring private-reasoning flags" scores runs whose only flags came from the model's hidden reasoning. The official column counts them as 0.</li>
@@ -98,14 +99,14 @@ pre,.scroll{overflow-x:auto}
 <script>
 {
 const WB=[
- {n:"reference",s:"floor",o:.892,p:.892,k:"ref"},
+ {n:"reference",s:"task authors' own fix; 32 tasks only",o:.892,p:.892,k:"ref"},
  {n:"glm5.3-flash",s:"open model",o:.306,p:.391},
  {n:"SFT v3 + RL step 32",s:"ckpt-v3rl-0032",o:.294,p:.327,k:"best"},
  {n:"deepseekv4.1-flash",s:"open model",o:.284,p:.360},
  {n:"Qwen4-35B-A3B base",s:"qwen4-35b-a3b",o:.267,p:.349},
  {n:"glm5.3",s:"open model",o:.217,p:.352},
  {n:"Qwen3.8-27B",s:"qwen38-27b",o:.212,p:.212},
- {n:"baseline",s:"floor",o:.173,p:.173,k:"ref"},
+ {n:"baseline",s:"simple non-agent method",o:.173,p:.173,k:"ref"},
  {n:"SFT v3",s:"ckpt-v3-0248",pend:"running, 35 of 42 tasks",k:"ours"},
  {n:"RL only step 32",s:"ckpt-rl-0032",pend:"running, 36 of 42 tasks",k:"ours"}];
 const FE=[
