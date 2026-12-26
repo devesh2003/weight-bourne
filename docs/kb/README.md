@@ -12,7 +12,7 @@ measured it on fresh WeightSmith faults and on WeightBench, and prepared RL from
 SFT v1 lowered validation loss but taught the model to loop. SFT v2 fixed the looping but gave no repair gain.
 SFT v3 adds guidance from WeightSmith's own solver so the data can teach routes the base model does not know.
 
-## Current status (26 Dec 2026, 12:45 p.m. IST)
+## Current status (26 Dec 2026, 3:15 p.m. IST: final)
 
 Results tables are in the [repo README](../../README.md#results-26-dec-2026) and [../results.html](../results.html).
 
@@ -21,12 +21,13 @@ Results tables are in the [repo README](../../README.md#results-26-dec-2026) and
 | SFT v1 (853 scripted transcripts) | done; loops; repairs fewer faults than the base model ([sft-v1.md](sft-v1.md)) |
 | SFT v2 (271 base-model-written rows) | done; looping fixed; no repair gain ([sft-v2.md](sft-v2.md)) |
 | SFT v3 (guided generation, LLM judge, sign-off: 455 approved rows) | done; `ckpt-v3-0248` is the best checkpoint: fault eval 19/84 A+B (base 14), WeightBench 0.325 (base 0.255). `ckpt-0416` overfit (11/83) ([sft-v3.md](sft-v3.md)) |
-| RL from the base model (GRPO, 32 steps) | done; 15–16/84 after step 16, stuck rate 15% → 9%; WeightBench on step 32 is finishing (37 of 42 tasks before it was paused) ([rlvr.md](rlvr.md)) |
+| RL from the base model (GRPO, 32 steps) | done; 15–16/84 after step 16, stuck rate 15% → 9%; WeightBench step 32: **0.301** (second of our checkpoints, after SFT v3's 0.325) ([rlvr.md](rlvr.md)) |
 | RL from SFT v3 (32 steps) | done; gave the SFT gains back: 13/84, WeightBench 0.262, WRITE track 0.254 → 0.019 |
 | Open models (Sarvam API: deepseekv4.1-flash, glm5.3, glm5.3-flash) | fault eval and WeightBench done; thinking on |
-| Base model with thinking on (fault eval) | running on #1 and #2 |
+| Base model with thinking on (fault eval) | done; **21/84** A+B (thinking off: 14), stuck 1%, cap hit 43%. Beats every checkpoint, all of which were evaluated with thinking off ([evaluation.md](evaluation.md)) |
+| Case analysis of all eval episodes | done ([eval-case-analysis.md](eval-case-analysis.md)) |
 | Small models (MiniCPM5-2B, LFM3-1.7B) | scratched by the user at 140 of 400 records; 0 of 68 repaired. Partial records kept apart in `~/ckpt_eval/scrapped_small/` ([evaluation.md](evaluation.md)) |
-| Compute | wind-down: results archived to the owner's Mac, each GPU destroyed once its last run is archived ([infrastructure.md](infrastructure.md)) |
+| Compute | all three H100s terminated (#2 2:13 p.m., #1 2:36 p.m., #3 after its last archive). Results archived on the owner's Mac (~60 GB); a local explorer runs the monitor's episode and eval pages from the archive ([infrastructure.md](infrastructure.md)). Lambda spend for this project ≈ $933 |
 
 ## Files
 

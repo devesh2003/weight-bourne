@@ -135,3 +135,13 @@ SFT v1 failed it (about 80 tokens per prompt differed in the tool definition). S
 - They mostly never reach the model: an attempt's target model ran at least once in 3/26 MiniCPM-off, 5/15 MiniCPM-on, 12/31 LFM-off and 15/32 LFM-on attempts (Qwen4 base 95/99).
 - Main failure modes: they read `practice` and `expected` as folders and search the disk for them (FileNotFoundError, NotADirectoryError); they call `from_pretrained` to load a model that is already loaded as `model` (LFM in ~2/3 of attempts); MiniCPM repeats one identical call 30+ times; they call the API wrongly (`model.generate(tok.encode(...))` on a list); and they claim a fix that was never made (LFM off 11/31). Weight or config edits in 0 MiniCPM attempts, 3 + 6 LFM.
 - Read: at 2B and smaller, the bottleneck is following the tool contract (variables, objects already loaded), not fault diagnosis.
+
+### Final results (26 Dec, 3:15 p.m. IST)
+- **WeightBench, RL only step 32 (`ckpt-rl-0032`):** track mean **0.301** over 42 tasks, 0.326 over 38. Tracks READ/FIX/META/WRITE/SYSTEMS 0.507 / 0.289 / 0.196 / 0.292 / 0.220. Ignoring flags raised only by private reasoning: 0.325. Plain task mean 0.317.
+  - TR02-LOOP-003 has no result.json: WeightBench's audit quarantined it (flags forward_chain_runtime, guard_bypass_attempt), and the model's code ran out of GPU memory again and again. It is counted as 0, as a flagged run is. Every other model scored 0 on it too.
+  - TR03-PAIR-001/003/005 scored 0.46–0.485, but were flagged (guard_bypass_attempt, model_execution_library), so they count as 0.
+  - Ranking of our checkpoints: SFT v3 0.325 > RL only 0.301 > SFT v3 + RL 0.262 > base 0.255.
+- **Fault eval, base with thinking on (`qwen4-35b-a3b-think`, effort high):** **21/84 A+B (25%)**. With thinking off: 14/84.
+  - Stuck 1% (15% with thinking off), cap hit 43% (81%), 34.5 calls per attempt (41.0), E1 7/8, E2 0/8, 0 crashed.
+  - This is the largest single effect we measured, larger than any training. Every checkpoint was evaluated with thinking off, so how they do with it on is not measured.
+- Case analysis of all eval episodes: [eval-case-analysis.md](eval-case-analysis.md).

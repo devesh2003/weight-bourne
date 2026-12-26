@@ -9,7 +9,11 @@ Only files named <digits>.json directly inside ~/<dir> are ever opened; dir must
 import glob, json, os, re, sys
 
 ARGS = globals().get("ARGS") or {}
-DIRS = {"sft3/gen/eps", "sft2/gen/eps"}          # the same list as monitor.py's DATASETS: nothing else can be read
+DIRS = {"sft3/gen/eps", "sft2/gen/eps", "ckpt_eval/runs"}   # the same list as monitor.py's DATASETS: nothing else can be read
+# 25 Dec: eval records (ckpt_eval/ws_eval.py): ~/ckpt_eval/runs/<model>/<cls>_<key>_<seed>.json, id "<model>/<name>", transcript in
+# "log"; norm() turns one into the episode shape below, with the checkpoint as its "mode" (so the mode filter picks the checkpoint)
+NESTED = {"ckpt_eval/runs"}
+NID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,60}/[A-Za-z0-9][A-Za-z0-9._-]{0,90}$")
 OUT_OF_TURNS = "You are out of turns"           # rollout.OUT_OF_TURNS: the user message that forces the final report
 MAX_TURNS = 40                                   # gen_recovery.MAX_TURNS: the call cap
 ID = re.compile(r"^\d{1,9}$")
@@ -27,9 +31,90 @@ def load(f):
 
 def base():
     d = ARGS.get("dir")
+    if ARGS.get("op") == "classes":
+        return None
     if d not in DIRS:
         raise SystemExit(json.dumps(dict(error="unknown dataset dir")))
     return os.path.join(os.path.expanduser("~"), d)
+
+
+def nested():
+    return ARGS.get("dir") in NESTED
+
+
+def ok_id(i):
+    return bool(NID.match(i) and ".." not in i) if nested() else bool(ID.match(i))
+
+
+def fid(f):
+    return os.path.relpath(f, base())[:-5]
+
+
+ERR = re.compile(r"(?m)^(Traceback \(most recent call last\)|\w*(Error|Exception)(: |$))")   # = ckpt_eval/behavior.py
+
+
+def behaviour(msgs, cap=MAX_TURNS):
+    """ckpt_eval/behavior.metrics, copied (stdlib only): calls, errors, repeats, near-repeats, stuck (the same code 3+ times in
+    a row), recoveries, cap hit. The numbers the eval tables show, per episode"""
+    import difflib
+    cs, pending = [], []
+    for m in msgs:
+        if m.get("role") == "assistant":
+            for c in m.get("tool_calls") or []:
+                f = c.get("function", c); a = f.get("arguments")
+                if isinstance(a, str):
+                    try:
+                        a = json.loads(a)
+                    except ValueError:
+                        a = {"code": a}
+                pending.append([(a.get("code") if isinstance(a, dict) else str(a)) or "", None])
+        elif m.get("role") == "tool" and pending:
+            q = pending.pop(0); q[1] = m.get("content"); cs.append(q)
+    cs += pending
+    nrm = lambda code: "\n".join(l.rstrip() for l in str(code).strip().splitlines() if l.strip())
+    iserr = lambda o: str(o or "").startswith("error:") or bool(ERR.search(str(o or "")))
+    codes = [nrm(c) for c, _ in cs]; err = [iserr(o) for _, o in cs]; n = len(cs)
+    rep_ = [codes[k] == codes[k - 1] for k in range(1, n)]
+    near = [codes[k] == codes[k - 1] or difflib.SequenceMatcher(None, codes[k - 1], codes[k]).ratio() >= 0.95 for k in range(1, n)]
+    run = best = 1 if n else 0
+    for r in rep_:
+        run = run + 1 if r else 1; best = max(best, run)
+    after = [(err[k + 1], codes[k + 1] == codes[k]) for k in range(n - 1) if err[k]]
+    return dict(calls=n, errors=sum(err), repeats=sum(rep_), near_repeats=sum(near), repeat_streak=best, stuck=best >= 3,
+                recoveries=sum(1 for e2, same in after if not e2 and not same), cap_hit=n >= cap)
+
+
+def classes():
+    """every fault class: ID, NAME, GATE and docstring, read as text from ds/classes (never imported)"""
+    out = {}
+    for f in sorted(glob.glob(os.path.join(os.path.expanduser("~"), CLASSES, "*.py"))):
+        c = os.path.basename(f)[:-3]
+        if CLS_RE.match(c):
+            info = cls_info(c)
+            try:
+                m = re.search(r'^ID,NAME,STATUS,GATE,BUDGET\s*=\s*"[^"]*","[^"]*","[^"]*","([^"]*)"', open(f).read(), re.M)
+            except OSError:
+                m = None
+            out[c] = dict(name=info["name"], doc=info["doc"], gate=m.group(1) if m else None)
+    return dict(classes=out)
+
+
+def norm(e, f):
+    """an eval record as an episode: messages from its log, metadata from its top-level fields, the planted fault as its card"""
+    if not nested() or e.get("messages"):
+        return e
+    msgs, model = e.get("log") or [], e.get("llm") or os.path.basename(os.path.dirname(f))
+    calls = sum(len(m.get("tool_calls") or []) for m in msgs if m.get("role") == "assistant")
+    md = dict(outcome=e.get("outcome"), reason=e.get("reason"), cls=e.get("cls"), key=e.get("key") or e.get("model"),
+              seed=e.get("seed"), fault_id=e.get("fault_id"), total_seconds=e.get("total_seconds"), runs=e.get("runs"),
+              policy=model, turns=sum(1 for m in msgs if m.get("role") == "assistant"),
+              gen_tokens=sum((r or {}).get("tokens") or 0 for r in (e.get("raw_replies") or []) if isinstance(r, dict)) or None,
+              forced_report=any(m.get("role") == "user" and OUT_OF_TURNS in str(m.get("content") or "") for m in msgs))
+    out = {k: v for k, v in e.items() if k != "log"}
+    out.update(messages=msgs, metadata=md, behaviour=behaviour(msgs),
+               plan=dict(mode=model, cls=md["cls"], key=md["key"], seed=md["seed"]),
+               fault_truth=dict(source="eval record", spec=e.get("spec"), private=e.get("private"), name=e.get("name")))
+    return out
 
 
 def text_of(m):
@@ -71,7 +156,7 @@ def summary(f, e):
     user = next((m.get("content") or "" for m in msgs if m.get("role") == "user"), "")
     oot = next((i for i, m in enumerate(msgs) if m.get("role") == "user" and OUT_OF_TURNS in (m.get("content") or "")), None)
     return dict(
-        id=os.path.basename(f)[:-5], mtime=os.path.getmtime(f), size=os.path.getsize(f),
+        id=fid(f), mtime=os.path.getmtime(f), size=os.path.getsize(f),
         outcome=md.get("outcome"), reward=md.get("reward"), reason=(str(md.get("reason") or "")[-200:] or None),
         cls=md.get("cls") or p.get("cls"), key=md.get("key") or p.get("key"), seed=md.get("seed"), gate=md.get("gate"),
         turns=md.get("turns"), gen_tokens=md.get("gen_tokens"), ctx_tokens=md.get("ctx_tokens"), llm_seconds=md.get("llm_seconds"),
@@ -88,13 +173,15 @@ def summary(f, e):
 
 
 def files():
+    if nested():               # <model>/<name>.json; folders starting with "_" (weak-fault screening) are not evals
+        return [f for f in glob.glob(os.path.join(base(), "*", "*.json")) if not os.path.basename(os.path.dirname(f)).startswith("_") and ok_id(fid(f))]
     return [f for f in glob.glob(os.path.join(base(), "*.json")) if ID.match(os.path.basename(f)[:-5])]
 
 
 def index():
     known, out, bad, ids = ARGS.get("known") or {}, [], [], {}
     for f in files():
-        i = os.path.basename(f)[:-5]
+        i = fid(f)
         try:
             mt = os.path.getmtime(f)
         except OSError:
@@ -103,7 +190,7 @@ def index():
         if known.get(i) == mt:
             continue
         try:
-            out.append(summary(f, load(f)))
+            out.append(summary(f, norm(load(f), f)))
         except (ValueError, OSError):
             bad.append(i)                  # being written right now: read again next time (its mtime is not sent back as known)
             ids.pop(i, None)
@@ -112,12 +199,12 @@ def index():
 
 def one():
     i = str(ARGS.get("id") or "")
-    if not ID.match(i):
+    if not ok_id(i):
         return dict(error="bad id")
     f = os.path.join(base(), i + ".json")
     if not os.path.isfile(f):
         return dict(error="no such episode")
-    e = load(f)
+    e = norm(load(f), f)
     return dict(mtime=os.path.getmtime(f), episode=e, truth=truth(i, e))
 
 
@@ -174,7 +261,7 @@ def search():
         return dict(hits=hits)
     for f in files():
         try:
-            msgs = load(f).get("messages") or []
+            msgs = norm(load(f), f).get("messages") or []
         except (ValueError, OSError):
             continue
         n, snip, at = 0, None, None
@@ -189,9 +276,9 @@ def search():
                 snip, at = t[max(0, j - 70): j + len(q) + 90], k
             n += c
         if n:
-            hits[os.path.basename(f)[:-5]] = dict(n=n, snip=snip, msg=at)
+            hits[fid(f)] = dict(n=n, snip=snip, msg=at)
     return dict(hits=hits)
 
 
-op = {"index": index, "one": one, "search": search}.get(ARGS.get("op"))
+op = {"index": index, "one": one, "search": search, "classes": classes}.get(ARGS.get("op"))
 sys.stdout.write(json.dumps(op() if op else dict(error="unknown op"), allow_nan=False))

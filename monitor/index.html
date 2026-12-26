@@ -70,6 +70,7 @@ pre { background: var(--surface-0); border: 1px solid var(--border); border-radi
   <div class="sub" id="stamp">loading…</div>
   <div class="grid" id="hosts"></div>
   <div class="grid">
+    <div class="card" id="rl"><h2>RLVR</h2><div class="empty">no RL run yet</div></div>
     <div class="card" id="sft3c" style="display:none"></div>
   </div>
   <div class="grid">
@@ -79,7 +80,6 @@ pre { background: var(--surface-0); border: 1px solid var(--border); border-radi
   </div>
   <div class="grid">
     <div class="card" id="bench"><h2>WeightBench · qwen4-35b-a3b base</h2><div class="empty">no benchmark found</div></div>
-    <div class="card" id="rl"><h2>RLVR</h2><div class="empty">no RL run yet</div></div>
   </div>
   <div class="grid">
     <div class="card" id="pipe"><h2>After SFT: eval → self-play → SFT on good episodes → RLVR</h2><div class="empty">pipeline not started</div></div>
@@ -164,29 +164,41 @@ function sft(t, where) {
     {name: "train loss", color: "var(--series-2)", pts: m.filter(r => r.train_loss != null).map(r => [r.examples_seen, r.train_loss])}], "examples");
 }
 
-function evalCard(e, where) {
-  const names = Object.keys(e.models).sort((a, b) => (a.startsWith("ckpt") ? +a.slice(5) : -1) - (b.startsWith("ckpt") ? +b.slice(5) : -1));
-  if (!names.length) return;
+function evalCardRaw(e, where, k = 0, chart = true) {   // one block per machine with checkpoint evals (25 Dec: #1 SFT v3, #3 RL)
+  const rank = n => n === "qwen4-35b-a3b" ? 0 : n.startsWith("ckpt-v3p") ? 1 : n.startsWith("ckpt-v3") ? 2 : n.startsWith("ckpt-rl-") ? 3 : /^ckpt-\d+$/.test(n) ? 4 : 5;
+  const names = Object.keys(e.models).sort((a, b) => rank(a) - rank(b) || (rank(a) === 4 ? +a.slice(5) - +b.slice(5) : a.localeCompare(b)));
+  if (!names.length) return "";
   const pc = (k, n) => n ? Math.round(100 * k / n) + "%" : "–";
-  const rows = names.map(n => { const x = e.models[n]; return `<tr><td class="mono">${esc(n)}</td><td class="n">${x.kept} / ${x.scored}</td>
+  const rows = names.map(n => { const x = e.models[n]; return `<tr><td class="mono">${esc(n)}${e.models[n].where ? ` <span class="sub">· ${esc(e.models[n].where)}</span>` : ""}</td><td class="n">${x.kept} / ${x.scored}</td>
     <td class="n">${pc(x.kept, x.scored)}</td><td class="n">${pc(x.report[0], x.report[1])}</td><td class="n">${x.e1[0]}/${x.e1[1]}</td><td class="n">${x.e2[0]}/${x.e2[1]}</td>
     <td class="n">${x.attempts}${e.eval_set ? " / " + e.eval_set : ""}${x.infra ? ` <span class="st-stale">(${x.infra} crashed, retried)</span>` : ""}</td></tr>`; }).join("");
   const bp = v => v == null ? "–" : Math.round(100 * v) + "%";
   const bad = (v, lim) => v != null && v > lim ? ' class="n st-stale"' : ' class="n"';
-  const brows = names.filter(n => e.models[n].behaviour && e.models[n].behaviour.n).map(n => { const b = e.models[n].behaviour; return `<tr><td class="mono">${esc(n)}</td>
+  const brows = names.filter(n => e.models[n].behaviour && e.models[n].behaviour.n).map(n => { const b = e.models[n].behaviour; return `<tr><td class="mono">${esc(n)}${e.models[n].where ? ` <span class="sub">· ${esc(e.models[n].where)}</span>` : ""}</td>
     <td class="n">${b.calls}</td><td${bad(b.error_rate, .15)}>${bp(b.error_rate)}</td><td class="n">${b.first_error ?? "–"}</td><td${bad(b.repeat_rate, .1)}>${bp(b.repeat_rate)}</td>
     <td${bad(b.stuck, .2)}>${bp(b.stuck)}</td><td class="n">${bp(b.recovery)}</td><td${bad(b.error_then_error, .4)}>${bp(b.error_then_error)}</td><td class="n">${bp(b.cap_hit)}</td></tr>`; }).join("");
-  $("#evalc").innerHTML = `<h2>Checkpoint benchmark <span class="sub">· ${esc(where)} · ${e.eval_set ?? "?"} faults, none in the SFT data</span></h2>
-    <div id="evalchart"></div>
+  const html = `<h2${k ? ' style="margin-top:26px"' : ""}>${k >= 100 ? "Older runs: SFT v1 / v2" : `Checkpoint benchmark: base model, SFT v3, RL <a class="sub" href="evals${esc(location.search)}">open the eval explorer →</a>`} <span class="sub">· ${esc(where)} · ${e.eval_set ?? "?"} faults, none in the SFT data</span></h2>
+    ${chart ? `<div id="evalchart${k}"></div>` : ""}
     <div class="sub">headline = A+B classes, every hidden test restored · "report half" = faults never used to pick a checkpoint · E1/E2 = calibration${e.weak ? ` · ${e.weak} weak faults left out for all` : ""}</div>
     <div class="tablewrap"><table style="margin-top:10px"><tr><th>model</th><th class="n">A+B repaired</th><th class="n">rate</th><th class="n">report half</th><th class="n">E1</th><th class="n">E2</th><th class="n">attempts</th></tr>${rows}</table></div>
-    <h2 style="margin-top:18px">Behaviour <span class="sub">· per attempt, from the transcripts</span></h2>
+    <h3 style="margin-top:18px">Behaviour of the models above <span class="sub">· per attempt, from the transcripts</span></h3>
     <div class="sub">repeat = a call identical to the one before · stuck = the same call 3× in a row · recover = after an error, a different call that runs · err→err = an error right after an error · cap hit = used every call</div>
     <div class="tablewrap"><table style="margin-top:10px"><tr><th>model</th><th class="n">calls</th><th class="n">error rate</th><th class="n">1st error</th><th class="n">repeat</th><th class="n">stuck</th><th class="n">recover</th><th class="n">err→err</th><th class="n">cap hit</th></tr>${brows}</table></div>`;
   // the chart is SFT v1's checkpoints (full eval); probe runs (pilot, ablation, v2) are in the table, on 13-25 faults only
-  lineChart($("#evalchart"), [{name: "repair rate % (SFT v1 checkpoints)", color: "var(--series-1)",
+  if (chart) setTimeout(() => lineChart($("#evalchart" + k), [{name: "repair rate % (SFT v1 checkpoints)", color: "var(--series-1)",
     pts: names.filter(n => /^ckpt-\d+$/.test(n) || n === "qwen4-35b-a3b").map(n => [n.startsWith("ckpt") ? +n.slice(5) : 0, e.models[n].scored ? 100 * e.models[n].kept / e.models[n].scored : 0])
-      .filter((p, i, a) => names.length)}], "examples trained (0 = base)");
+      .filter((p, i, a) => names.length)}], "examples trained (0 = base)"), 0);
+  return html;
+}
+
+// 25 Dec (user): the tables show the base model, SFT v3 and RL only; SFT v1/v2 checkpoints (and v1's chart) sit in a collapsed block
+const evalMain = n => n === "qwen4-35b-a3b" || n.startsWith("ckpt-v3") || n.startsWith("ckpt-rl-");
+function evalCard(e, where, k = 0) {
+  const pick = f => ({...e, models: Object.fromEntries(Object.entries(e.models).filter(([n]) => f(n)))});
+  const main = pick(evalMain), old = pick(n => !evalMain(n)), nOld = Object.keys(old.models).length;
+  const top = Object.keys(main.models).length ? evalCardRaw(main, where, k, false) : "";
+  const rest = nOld ? `<details style="margin-top:14px"><summary style="cursor:pointer" class="sub">Older runs: SFT v1 / v2 checkpoints (${nOld}), collapsed</summary>${evalCardRaw(old, where + " · SFT v1/v2", k + 100, true)}</details>` : "";
+  return top + rest;
 }
 
 function benchCard(b, where) {
@@ -209,18 +221,34 @@ function benchCard(b, where) {
       <td class="n">${v.state === "done" ? f3(v.score) + (v.score !== v.raw ? ` <span class="sub">(${f3(v.raw)})</span>` : "") : "–"}</td><td class="sub">${esc(v.note || "")}</td></tr>`).join("")}</table></div>`;
 }
 
-function rlCard(r, where) {
-  const m = r.metrics || [];
-  if (!m.length) return;
-  const last = m[m.length - 1], key = ["step", "examples", "iteration"].find(k => k in last) || "step";
-  const reward = ["reward_mean", "reward", "mean_reward"].find(k => k in last);
-  const succ = ["success_rate", "success", "kept_rate"].find(k => k in last);
-  $("#rl").innerHTML = `<h2>RLVR <span class="sub">· ${esc(where)} · ${r.running ? '<span class="st-running">● running</span>' : "not running"}</span></h2>
-    <div class="tiles"><div class="tile"><div class="v">${last[key]}</div><div class="k">${key}</div></div>
-      ${reward ? `<div class="tile"><div class="v">${f3(last[reward])}</div><div class="k">${reward}</div></div>` : ""}
-      ${succ ? `<div class="tile"><div class="v">${f3(last[succ])}</div><div class="k">${succ}</div></div>` : ""}</div><div id="rlchart"></div>`;
-  if (reward) lineChart($("#rlchart"), [{name: reward, color: "var(--series-1)", pts: m.filter(x => x[reward] != null).map(x => [x[key], x[reward]])}], key);
+// 25 Dec: one block per RL run (plain RL on #3, RL from SFT v3 on #1): the step in progress, the last step, the recent steps
+const pct = x => x == null ? "–" : Math.round(100 * x) + "%", mins = x => x == null ? "–" : (x / 60).toFixed(1);
+function rlRun(r, where, k) {
+  const m = r.metrics || [], last = m[m.length - 1] || {};
+  const hosts = h => h ? Object.entries(h).map(([n, v]) => `${esc(n)} ${v}`).join(" · ") : "–";
+  const ph = last.rollout_phase_seconds;
+  const tile = (v, l) => `<div class="tile"><div class="v">${v}</div><div class="k">${l}</div></div>`;
+  const rows = m.slice(-10).reverse().map(x => `<tr><td class="n">${x.step}</td><td class="n">${f3(x.reward)}</td><td class="n">${pct(x.kept)}</td>
+    <td class="n">${pct(x.stuck)}</td><td class="n">${pct(x.repeat_rate)}</td><td class="n">${x.dead_groups ?? "–"} / ${x.groups ?? "–"}</td>
+    <td class="n">${x.kl == null ? "–" : Number(x.kl).toFixed(4)}</td><td class="n">${mins(x.step_seconds)}</td><td class="n">${mins(x.update_seconds)}</td>
+    <td class="sub">${hosts(x.rollout_hosts)}</td><td class="sub">${x.kept_by_class ? Object.entries(x.kept_by_class).map(([c, v]) => `${esc(c)} ${esc(v)}`).join(" · ") : ""}</td></tr>`).join("");
+  const now = r.running ? `<span class="st-running">● running</span> · step ${r.current}${r.steps ? " of " + r.steps : ""}: ${r.current_done}${r.planned ? " / " + r.planned : ""} episodes done, ${mins(r.current_seconds)} min in`
+                        : (r.steps && last.step >= r.steps ? "finished" : '<span class="st-stale">not running</span>');
+  setTimeout(() => lineChart($("#rlchart" + k), [
+    {name: "kept", color: "var(--series-1)", pts: m.filter(x => x.kept != null).map(x => [x.step, 100 * x.kept])},
+    {name: "stuck", color: "var(--series-2)", pts: m.filter(x => x.stuck != null).map(x => [x.step, 100 * x.stuck])}], "step"), 0);
+  return `<h2${k ? ' style="margin-top:26px"' : ""}>${esc(r.label)} <span class="sub">· ${esc(where)} · ${esc(r.dir)}</span></h2>
+    <div class="sub">${now}</div>
+    <div class="sub" style="margin-top:6px">Last finished step ${last.step ?? "–"}:</div>
+    <div class="tiles">${tile(f3(last.reward), "reward")}${tile(pct(last.kept), "kept")}${tile(pct(last.stuck), "stuck")}${tile(pct(last.repeat_rate), "repeat")}
+      ${tile(`${last.dead_groups ?? "–"}/${last.groups ?? "–"}`, "groups with no contrast")}${tile(last.kl == null ? "–" : Number(last.kl).toFixed(4), "KL")}
+      ${tile(mins(last.step_seconds), "step min")}${tile(mins(last.update_seconds), "update min")}${tile(hosts(last.rollout_hosts), "episodes by machine")}</div>
+    ${ph ? `<div class="sub">rollout phases (s): ${esc(typeof ph === "object" ? Object.entries(ph).map(([a, b]) => `${a} ${Math.round(b)}`).join(" · ") : ph)}</div>` : ""}
+    <div class="tablewrap"><table style="margin-top:10px"><tr><th class="n">step</th><th class="n">reward</th><th class="n">kept</th><th class="n">stuck</th><th class="n">repeat</th>
+      <th class="n">no-contrast groups</th><th class="n">KL</th><th class="n">step min</th><th class="n">update min</th><th>episodes by machine</th><th>kept by fault class</th></tr>${rows}</table></div>
+    <div class="sub" style="margin-top:8px">kept % and stuck % by step</div><div id="rlchart${k}"></div>`;
 }
+function rlCard(list) { $("#rl").innerHTML = list.map(([r, w], i) => rlRun(r, w, i)).join(""); }
 
 function sft2Card(list) {     // recovery data for SFT v2 (gen_recovery.py), one row per machine
   const el = $("#sft2c"); el.style.display = "";
@@ -283,20 +311,31 @@ async function tick() {
   try {
     const d = await (await fetch("api/status" + location.search)).json();
     $("#stamp").textContent = `refreshes every 30 s · page loaded ${new Date().toLocaleTimeString()}`;
-    const sft2s = [], sft3s = []; let trainRunning = false, benchDone = true, sawBench = false;
+    const sft2s = [], sft3s = [], evals = [], rls = []; let trainRunning = false, benchDone = true, sawBench = false;
     $("#hosts").innerHTML = Object.entries(d.hosts).map(([n, h]) => hostCard(n, h, d.now)).join("");
     for (const [n, h] of Object.entries(d.hosts)) {
       const short = n.split(" (")[0];
       if (h.training && (!trainRunning || h.training.running)) { sft(h.training, short); trainRunning = trainRunning || h.training.running; }
-      if (h.ckpt_eval && Object.keys(h.ckpt_eval.models).some(k => h.ckpt_eval.models[k].attempts)) evalCard(h.ckpt_eval, short);
+      if (h.ckpt_eval && Object.keys(h.ckpt_eval.models).some(k => h.ckpt_eval.models[k].attempts)) evals.push([h.ckpt_eval, short]);
       if (h.bench) { benchCard(h.bench, short); sawBench = true; benchDone = benchDone && !h.bench.running_session && !Object.values(h.bench.tasks).some(v => v.state === "running" || v.state === "queued"); }
-      if (h.rl) rlCard(h.rl, short);
+      if (h.rl) (Array.isArray(h.rl) ? h.rl : []).forEach(r => rls.push([r, short]));
       if (h.pipeline) pipeCard(h.pipeline, short);
       if (h.sft2) sft2s.push([short, h.sft2]);
       if (h.sft3) sft3s.push([short, h.sft3]);
     }
+    if (evals.length) {   // 25 Dec: one merged table (was one block per machine, so "Behaviour" repeated)
+      const merged = {models: {}, eval_set: null, weak: null};
+      for (const [e, w] of evals) {
+        merged.eval_set = Math.max(merged.eval_set ?? 0, e.eval_set ?? 0) || null; merged.weak = merged.weak ?? e.weak;
+        for (const [n, m] of Object.entries(e.models))
+          if (!merged.models[n] || (m.attempts || 0) > (merged.models[n].attempts || 0)) merged.models[n] = {...m, where: w};
+      }
+      $("#evalc").innerHTML = evalCard(merged, "all machines");
+    }
     if (sft2s.length) sft2Card(sft2s);
     if (sft3s.length) sft3Card(sft3s);
+    if (rls.length) rlCard(rls);
+    place("sft3c", true); place("pipe", true);   // 25 Dec (user): SFT v3 data generation is finished; the old pipeline card is unused
     place("sft", !trainRunning);
     place("sft2c", sft2s.length && !sft2s.some(([, s]) => s.running));
     place("bench", sawBench && benchDone);

@@ -834,3 +834,12 @@ RL MAX_LEN 65536 (coordinator's call).
 - All known A+B totals reproduce (base 14, v3-0248 19, v3rl 15/18/13/13, rl 14/16/15/15, deepseek 20, glm5.3 17, glm5.3-flash 14).
 - 45 of 84 faults were repaired by no run; A4, A6, A7, A8 and A10 got 0 of 540 attempts. A5 and B2 are 68% of all repairs. Gains and losses between checkpoints are not significant (base → v3-0248: 9 gained, 4 lost).
 - Main failure: the model is left unchanged (51–63 of 64–73 fails per model), mostly without ever naming the planted tensor. Healthy quirks (Qwen3/SmolLM norm weights, Qwen2.5 k_proj biases) are often taken for damage. SFT v3 lines loop (stuck 35–49%) and end episodes on a prose reply. 26 fixes were lost on save, 20 of them through the rotary embedding.
+
+### 26 Dec, 2:56–3:15 p.m. IST: last WeightBench run done; README, results page and monitor code final
+- WeightBench `ckpt-rl-0032` finished (QUEUE3B_DONE 2:56 p.m.; h3g packed 2:57 p.m.). Track mean **0.301** over 42 tasks (0.326 over 38). Details in [evaluation.md](evaluation.md) "Final results".
+- README, `docs/results.html` and the results artifact now carry the final numbers: RL only step 32 on WeightBench, the thinking-on base fault eval, and a link to the case analysis. The results page title now says the base with thinking on repairs more faults than any checkpoint did with thinking off.
+- `monitor/` in the repo now matches #2's last build: the eval explorer `/evals` and the newer episode explorer had only been deployed on #2. Today's changes are included:
+  - local tokenizer option (`WB_TOKENIZER_JSON`);
+  - tool-call code counted in eval records;
+  - eval explorer groups for SFT v3 + RL, the open models and thinking-on base.
+- `ops/winddown/run_explorer.sh` runs it against unpacked archives.

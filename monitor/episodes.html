@@ -246,7 +246,7 @@ kbd { font: 11px ui-monospace, Menlo, monospace; border: 1px solid var(--border)
     <div class="seg" id="dsseg"></div>
     <div class="hosts sub" id="hosts">loading…</div>
     <span style="flex:1"></span>
-    <a id="mon" href="/">← live monitor</a>
+    <a id="mon" href="/">← live monitor</a> <a href="evals" onclick="this.href='evals'+location.search" style="margin-left:12px">Eval explorer →</a>
   </div>
 
   <div class="layout" id="layout">
@@ -460,7 +460,7 @@ function rowHTML(r) {
   const tk = h ? `<b>${h.n}×</b> ${sj > 30 ? "…" : ""}${hl(sj > 30 ? sn.slice(sj - 30) : sn, S.q)}` : esc((r.ticket || "").replace(/\s+/g, " "));
   const meta = `${esc(r.mode || "")} · ${esc(r.cls || "")} · ${esc(r.key || "")} · ${esc(hname(r.host))} · ${r.calls ?? 0} calls${r.errors ? ` · ${r.errors} err` : ""}`;
   return `<a class="row${CUR === key(r) ? " cur" : ""}" href="${hashOf({...S, ep: key(r), turn: null})}" data-k="${key(r)}">
-    <div class="c-id mono">${esc(r.id)}</div><div><span class="bd ${OUTC(r.outcome)}">${esc(r.outcome || "?")}</span></div><div><span class="bd ${ec}">${esc(r.end)}</span></div>
+    <div class="c-id mono" title="${esc(r.id)}">${esc(r.id.includes("/") ? r.seed ?? r.id.split("/").pop().split("_").pop() : r.id)}</div><div><span class="bd ${OUTC(r.outcome)}">${esc(r.outcome || "?")}</span></div><div><span class="bd ${ec}">${esc(r.end)}</span></div>
     <div title="${esc(MODES[r.mode] || "")}">${esc(r.mode || "")}${r.guide ? ` <span class="sub">${r.guide}</span>` : ""}</div><div title="${esc(NAMES[r.cls] || "")}">${esc(r.cls || "")}</div>
     <div class="mono" style="font-size:11.5px;overflow:hidden;text-overflow:ellipsis">${esc(r.key || "")}</div><div class="sub">${esc((hname(r.host).match(/#\d+/) || [r.host])[0])}</div>
     <div class="n">${r.calls ?? "–"}</div><div class="n">${r.errors || ""}</div><div class="c-ctx">${ctxBar(r)}</div><div class="n c-rw">${r.reward == null ? "–" : (+r.reward).toFixed(2)}</div>
@@ -506,7 +506,11 @@ $("#clear").onclick = () => { S.f = {}; S.fl = new Set(); S.q = ""; HITS = null;
 $("#ftoggle").onclick = () => $("#fcard").classList.toggle("open");
 
 // ---------- episode reader ----------
+const fromEvals = () => { try { return S.ds === "eval" ? sessionStorage.getItem("fromEvals") : null; } catch (e) { return null; } };
+const backLabel = () => fromEvals() ? "← eval explorer" : "← list";
 function closeEp(push) {
+  const back = fromEvals();   // opened from the eval explorer: go back there, filters and all
+  if (back) { try { sessionStorage.removeItem("fromEvals"); } catch (e) {} location.href = back; return; }
   S.ep = null; S.turn = null; CUR = null; $("#layout").classList.remove("ep"); $("#reader").innerHTML = "";
   if (push !== false) setHash(true); renderList();
   if (closeEp.y != null) window.scrollTo(0, closeEp.y);
@@ -523,7 +527,7 @@ function step(d) {
 }
 async function fetchEp(k) {
   if (EPC.has(k)) return EPC.get(k);
-  const [h, i] = k.split("-");
+  const h = k.slice(0, k.indexOf("-")), i = k.slice(k.indexOf("-") + 1);   // eval ids contain "-" (ckpt-rl-0032/...)
   const p = api(`/api/eps/one?ds=${S.ds}&host=${encodeURIComponent(h)}&id=${encodeURIComponent(i)}`).then(d => { if (d.error) throw new Error(d.error); return d; });
   EPC.set(k, p); p.catch(() => EPC.delete(k));
   if (EPC.size > 40) EPC.delete(EPC.keys().next().value);
@@ -538,7 +542,7 @@ async function openEp(k, turn, push) {
   const row = $(`#list .row[data-k="${k}"]`);
   if (row) { row.classList.add("cur"); if (innerWidth >= 1180) { const L = $("#list"); L.scrollTop = Math.max(0, row.offsetTop - L.offsetTop - L.clientHeight / 3); } }
   const r = ROWS.find(x => key(x) === k);
-  $("#reader").innerHTML = `<div class="card"><div class="nav"><button onclick="closeEp()">← list</button></div><div class="sub">loading ${esc(k)}…</div></div>`;
+  $("#reader").innerHTML = `<div class="card"><div class="nav"><button onclick="closeEp()">${backLabel()}</button></div><div class="sub">loading ${esc(k)}…</div></div>`;
   LOADING_EP = k;
   try {
     const d = await fetchEp(k);
@@ -546,7 +550,7 @@ async function openEp(k, turn, push) {
     renderEp(r, d, turn);
     const i = VIEW.findIndex(x => key(x) === k); if (VIEW[i + 1]) fetchEp(key(VIEW[i + 1])).catch(() => {});   // prefetch the next one
   } catch (e) {
-    if (LOADING_EP === k) $("#reader").innerHTML = `<div class="card"><div class="nav"><button onclick="closeEp()">← list</button></div><div class="note">could not load ${esc(k)}: ${esc(e)}</div></div>`;
+    if (LOADING_EP === k) $("#reader").innerHTML = `<div class="card"><div class="nav"><button onclick="closeEp()">${backLabel()}</button></div><div class="note">could not load ${esc(k)}: ${esc(e)}</div></div>`;
   }
 }
 
@@ -623,7 +627,7 @@ function renderEp(r, d, turn) {
   const lint = (md.lint || []).length ? `<details style="margin-top:6px"><summary class="sub">${md.lint.length} lint note${md.lint.length > 1 ? "s" : ""}</summary><ul class="sub" style="margin:4px 0">${md.lint.map(x => `<li>${esc(x)}</li>`).join("")}</ul></details>` : "";
   const reason = md.reason ? `<div class="note"><b>reason:</b> <span class="mono" style="white-space:pre-wrap">${esc(String(md.reason).slice(-900))}</span></div>` : "";
   $("#reader").innerHTML = `<div class="card">
-    <div class="nav"><button onclick="closeEp()" title="Esc">← list</button><button id="prevb" onclick="step(-1)" title="k / ←">‹ prev</button><button id="nextb" onclick="step(1)" title="j / →">next ›</button>
+    <div class="nav"><button onclick="closeEp()" title="Esc">${backLabel()}</button><button id="prevb" onclick="step(-1)" title="k / ←">‹ prev</button><button id="nextb" onclick="step(1)" title="j / →">next ›</button>
       <span class="sub" id="navpos"></span><span class="sp"></span><button id="copyb" title="copy a link to this episode (includes the token)">copy link</button></div>
     <div class="title"><h2 class="mono">#${esc(d.id)}</h2><span class="bd ${OUTC(md.outcome)}" title="${esc(OUTCOMES[md.outcome] || "")}">${esc(md.outcome || "?")}</span>
       <span class="bd ${ec}" title="${esc(et)}">${esc(end)}</span>${md.reward != null ? `<span class="bd line">reward ${(+md.reward).toFixed(2)}</span>` : ""}
@@ -737,7 +741,7 @@ function renderEpBody() {
     if (t === hintT) html += `<div class="ev hint"><span><b>hint on from turn ${n}</b>${mode === "gtakeover" && t === handT ? (ho.after_failures ? ` (after ${ho.after_failures} failed call${ho.after_failures === 1 ? "" : "s"} in a row)` : " (its scheduled turn)") : ""} · guide ${g.version ? "v" + g.version : "v1"}, ${g.steps} steps${g.version >= 2 || g.escalated_at === g.from_turn ? ", the full route" : ", step names only"}. The hint was appended to the latest prompt message on each turn and is <b>not saved</b>: what follows is the model's own text.</span></div>`;
     if (t === escT) html += `<div class="ev hint"><span><b>hint escalated at turn ${n}</b> · each step now also says what to check and expect (the text is not saved)</span></div>`;
     const who = whoOf(authors[String(i)], pol), final = !calls.length, forced = final && oot >= 0 && i > oot;
-    const cls = ["msg", who?.[2] === "student" ? "student" : who?.[2] === "script" ? "script" : "", final ? "report" : "", forced ? "forced" : "", trained.has(i) ? "" : "notrain"].join(" ");
+    const cls = ["msg", who?.[2] === "student" ? "student" : who?.[2] === "script" ? "script" : "", final ? "report" : "", forced ? "forced" : "", trained.has(i) || S.ds === "eval" ? "" : "notrain"].join(" ");
     let errAny = false, repAny = false, body = "";
     let ci = -1;
     for (const c of calls) {

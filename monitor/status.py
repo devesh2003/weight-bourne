@@ -117,9 +117,43 @@ def ckpt_eval():               # scored with ~/ckpt_eval/score.py: A+B repair ra
     return dict(models=out, weak=len(w), eval_set=len(json.load(open(jobs))) if os.path.exists(jobs) else None)
 
 
-def rl():
-    rows = jsonl(f"{H}/rl/out/rl/metrics.jsonl") or jsonl(f"{H}/rl/out/metrics.jsonl")
-    return dict(metrics=rows[-500:], running=bool(sh("pgrep -f 'train_rl.py run'"))) if rows else None
+RL_RUNS = [("rl", "Plain RL: base → step 16 → 32", ("rl_next", "rl")), ("rl_sft", "RL from SFT v3", ("rl_sft",))]
+RL_KEYS = ("step", "time", "reward", "kept", "stuck", "repeat_rate", "near_repeat_rate", "dead_groups", "groups", "rollouts", "kl",
+           "grad_norm", "step_seconds", "update_seconds", "rollout_phase_seconds", "rollout_hosts", "kept_by_class", "mismatch",
+           "faults_any_kept", "fault_kept_rate")
+
+
+def nice(h):                   # rollout hosts by role, not hostname: this machine, or the sandbox machine (#2)
+    me = os.uname().nodename
+    return {("this machine" if n == me else "#2 sandboxes"): v for n, v in (h or {}).items()} or None
+
+
+def rl():                      # 25 Dec: every RL run on this machine (~/rl/out/pilot, ~/rl_sft/out/pilot) and the step in progress
+    procs = {}
+    for pid in sh("pgrep -f '[t]rain_rl.py run'").split():
+        try:
+            procs[pid] = (os.path.basename(os.readlink(f"/proc/{pid}/cwd")), open(f"/proc/{pid}/cmdline").read().split("\0"))
+        except OSError:
+            pass
+    runs = []
+    for top, label, cwds in RL_RUNS:
+        d = f"{H}/{top}/out/pilot"
+        rows = jsonl(f"{d}/metrics.jsonl")
+        if not rows:
+            continue
+        try:
+            stj = json.load(open(f"{d}/state.json")); since = time.time() - os.path.getmtime(f"{d}/state.json")
+        except (OSError, ValueError):
+            stj, since = {}, None
+        mine = [a for c, a in procs.values() if c in cwds]
+        arg = lambda k, dflt: next((int(a[i + 1]) for a in mine for i, x in enumerate(a[:-1]) if x == k), dflt)
+        cur = (stj.get("step") or 0) + 1
+        rd = f"{d}/rollouts/step-{cur:04d}"
+        done = len([f for f in glob.glob(f"{rd}/*_[0-9]*.json") if not f.endswith(".rec.json")]) if os.path.isdir(rd) else 0
+        runs.append(dict(label=label, dir=f"~/{top}/out/pilot", running=bool(mine), steps=arg("--steps", None),
+                         planned=arg("--faults", 0) * arg("--group", 0) or None, current=cur, current_done=done,
+                         current_seconds=since, metrics=[dict({k: r.get(k) for k in RL_KEYS}, rollout_hosts=nice(r.get("rollout_hosts"))) for r in rows[-60:]]))
+    return runs or None
 
 
 STAGES = [("eval_sft", "checkpoint eval"), ("pick", "pick best"), ("selfplay", "self-play"), ("filter", "keep good episodes"),

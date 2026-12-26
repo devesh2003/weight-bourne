@@ -54,12 +54,12 @@ pre,.scroll{overflow-x:auto}
 </head>
 <body>
 <header><div class="wrap">
-<h1>SFT v3 is our best checkpoint on both tests; RL on top of it gave the gains back</h1>
-<p>Qwen4-35B-A3B checkpoints we trained, shown in bold, next to open models we ran and the closed models WeightBench publishes. As of 26 Dec, 11:40 a.m. IST.</p>
+<h1>SFT v3 is our best checkpoint on both tests, but the base model with thinking on repairs more faults than any checkpoint did with it off</h1>
+<p>Qwen4-35B-A3B checkpoints we trained, shown in bold, next to open models we ran and the closed models WeightBench publishes. As of 26 Dec, 3:15 p.m. IST (final).</p>
 <div class="figs">
 <div class="fig"><b class="hot">23%</b><span><strong>SFT v3</strong> faults repaired (A+B), vs 17% base</span></div>
-<div class="fig"><b>15%</b><span><strong>SFT v3 + RL step 32</strong>, repaired</span></div>
-<div class="fig"><b class="hot">0.325</b><span><strong>SFT v3</strong> WeightBench score, vs 0.255 base and 0.262 after RL</span></div>
+<div class="fig"><b class="hot">25%</b><span><strong>Base, thinking on</strong>, repaired (17% with it off)</span></div>
+<div class="fig"><b class="hot">0.325</b><span><strong>SFT v3</strong> WeightBench score, vs 0.255 base; RL only 0.301</span></div>
 <div class="fig"><b>0.535</b><span>Claude Opus 5.5, best published 42-task score</span></div>
 </div>
 </div></header>
@@ -75,7 +75,7 @@ pre,.scroll{overflow-x:auto}
 
 <section>
 <h2>Fault eval: share of A+B faults repaired</h2>
-<p class="lede">84 planted faults in classes A and B, the same set for every model; the fault is repaired only when every hidden test passes again. Up to 40 tool calls. The Qwen models ran with thinking off, the open models with thinking on (the GLM models refuse thinking off).</p>
+<p class="lede">84 planted faults in classes A and B, the same set for every model; the fault is repaired only when every hidden test passes again. Up to 40 tool calls. The Qwen models ran with thinking off, except the one "thinking on" base run; the open models with thinking on (the GLM models refuse thinking off).</p>
 <div class="key"><span><i style="background:var(--hot)"></i>our best</span><span><i style="background:var(--ours)"></i><b>trained by us</b></span><span><i style="background:var(--other)"></i>base and open models</span></div>
 <div class="panel"><div class="bars" id="fe"></div></div>
 <div class="scroll" style="margin-top:14px"><table id="fet"></table></div>
@@ -94,8 +94,8 @@ pre,.scroll{overflow-x:auto}
 <li>Stuck = the same call 3 times in a row at least once in the attempt. Cap hit = the attempt used all 40 calls. SFT-based checkpoints get stuck far more than the base or RL-only.</li>
 <li>Steps 8–32 of "SFT v3 + RL" are RL steps started from SFT v3 checkpoint 248. "RL only" is RL from the base model.</li>
 <li>SFT v3 + RL step 32's WeightBench runs finished, but their runner marked them interrupted. The 42 scored results are real and are used here. 3 of its tasks hit a GPU out-of-memory error (TR02-LOOP-003, TR02-LOOP-004, TR03-PAIR-003); the other WeightBench runs had 2–3 such tasks too.</li>
-<li>WeightBench on RL only step 32 was stopped at 37 of 42 tasks to free #3 for another eval. TR02-LOOP-003/004 and TR03-PAIR-001/003/005 are missing, so it has no 42-task score.</li>
-<li>Still running: the base model's fault eval with thinking on.</li>
+<li>WeightBench on RL only step 32 was paused at 37 of 42 tasks and resumed later. TR02-LOOP-003 ended with no result: WeightBench's audit quarantined it (flags forward_chain_runtime, guard_bypass_attempt) and the model's own code ran out of GPU memory. It counts as 0, as a flagged run does; every other model also scored 0 on it.</li>
+<li>Thinking on is the biggest single difference in the fault eval: the base goes from 14 to 21 repaired, stuck 15% → 1%, cap hit 81% → 43%. Every trained checkpoint was evaluated with thinking off, so how they do with it on is not measured.</li>
 </ul>
 </section>
 </main>
@@ -111,16 +111,17 @@ const WB=[
  {n:"Claude Haiku 5.5",s:"closed, published",g:"closed",a:.402,b:.428,t:[.671,.300,.491,.369,.177]},
  {n:"SFT v3",s:"ckpt-v3-0248",g:"ours",a:.325,b:.348,t:[.555,.287,.388,.254,.140],q:.367},
  {n:"glm5.3-flash",s:"open, we ran",g:"open",a:.297,b:.321,t:[.490,.276,.185,.408,.125],q:.385},
+ {n:"RL only step 32",s:"ckpt-rl-0032",g:"ours",a:.301,b:.326,t:[.507,.289,.196,.292,.220],q:.325},
  {n:"SFT v3 + RL step 32",s:"ckpt-v3rl-0032",g:"ours",a:.262,b:.294,t:[.482,.359,.290,.019,.160],q:.300},
  {n:"deepseekv4.1-flash",s:"open, we ran",g:"open",a:.261,b:.278,t:[.603,.231,.182,.164,.125],q:.347},
  {n:"Qwen4-35B-A3B base",s:"qwen4-35b-a3b",g:"base",a:.255,b:.270,t:[.529,.233,.189,.324,.000],q:.353},
  {n:"Qwen3.8-27B",s:"open, we ran",g:"open",a:.220,b:.225,t:[.443,.082,.285,.165,.125],q:.220},
  {n:"DeepSeek v4-flash",s:"open, published",g:"closed",a:.215,b:.232,t:[.470,.187,.181,.000,.238]},
  {n:"glm5.3",s:"open, we ran",g:"open",a:.210,b:.210,t:[.495,.114,.000,.443,.000],q:.356},
- {n:"baseline",s:"simple non-agent method",g:"floor",a:.189,b:.200,t:[.300,.133,.500,.010,.000],q:.189},
- {n:"RL only step 32",s:"ckpt-rl-0032",g:"ours",pend:"stopped at 37 of 42 tasks, not scored"}];
+ {n:"baseline",s:"simple non-agent method",g:"floor",a:.189,b:.200,t:[.300,.133,.500,.010,.000],q:.189}];
+
 const FE=[
- ["Base",[["Qwen4-35B-A3B base","qwen4-35b-a3b",14,26,"6/7","0/8",15,81]]],
+ ["Base",[["Qwen4-35B-A3B base","qwen4-35b-a3b",14,26,"6/7","0/8",15,81],["Base, thinking on","qwen4-35b-a3b-think",21,26,"7/8","0/8",1,43]]],
  ["SFT v3, then RL",[["SFT v3","ckpt-v3-0248",19,23,"7/7","0/8",40,67,"best"],["SFT v3 + RL step 8","ckpt-v3rl-0008",15,21,"8/8","0/8",49,68],["SFT v3 + RL step 16","ckpt-v3rl-0016",18,28,"6/8","0/8",41,83],["SFT v3 + RL step 24","ckpt-v3rl-0024",13,16,"7/8","0/8",35,76],["SFT v3 + RL step 32","ckpt-v3rl-0032",13,19,"5/8","0/8",45,81]]],
  ["RL only, from base",[["RL step 8","ckpt-rl-0008",14,16,"6/8","0/8",11,88],["RL step 16","ckpt-rl-0016",16,21,"4/8","2/8",9,82],["RL step 24","ckpt-rl-0024",15,19,"3/8","0/8",11,87],["RL step 32","ckpt-rl-0032",15,21,"6/8","0/8",9,87]]],
  ["Open models (thinking on)",[["deepseekv4.1-flash","deepseekv4.1-flash-1214",20,21,"8/8","2/8",0,96,"o"],["glm5.3","glm5.3",17,23,"8/8","0/8",19,87,"o"],["glm5.3-flash","glm5.3-flash",14,19,"7/8","1/8",12,79,"o"]]]];
