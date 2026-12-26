@@ -161,3 +161,7 @@ layers; at 128k the embedding + 32 of 40 layers (block swap). SFT/RL at `MAX_LEN
   10 full-attention layers, FLA's chunked Gated DeltaNet kernels for the 30 linear-attention layers, a Triton causal
   conv1d. flash-attn is not installed (hence "FA2 = False"); xformers is installed but unused. transformers warns that
   `causal_conv1d` falls back to its PyTorch reference (the CUDA package is not installed, as on the production trainers).
+
+### 26 Dec, 11:15 a.m. IST: #2 and #3 stay up for the small-model eval
+- The small-model fault eval (MiniCPM5-2B, LFM3-1.7B, thinking off and on), started from another session, runs on #3 (tmux `small`, ends with SMALLEVAL_DONE). It also joins #2 after chain2b's QUEUE2_DONE (`~/smalleval/join2.sh`, ends with SMALLEVAL2_DONE), sharing #3's fault list.
+- Neither #2 nor #3 is destroyed when its final pack verifies; they stay up until the user decides. #1 is still destroyed after pack h1g is verified on the Mac.
