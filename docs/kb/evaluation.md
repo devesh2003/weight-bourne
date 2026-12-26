@@ -145,3 +145,13 @@ SFT v1 failed it (about 80 tokens per prompt differed in the tool definition). S
   - Stuck 1% (15% with thinking off), cap hit 43% (81%), 34.5 calls per attempt (41.0), E1 7/8, E2 0/8, 0 crashed.
   - This is the largest single effect we measured, larger than any training. Every checkpoint was evaluated with thinking off, so how they do with it on is not measured.
 - Case analysis of all eval episodes: [eval-case-analysis.md](eval-case-analysis.md).
+
+### Why SFT v3 + RL step 32 scores 0.019 on WeightBench's WRITE track (26 Dec)
+WRITE is the six TR04 tasks. On four of them (GAME-001/002/003, GRAFT-001) base, SFT v3 and v3+RL all score about 0; v3+RL gets 0.115 on GAME-003. The whole gap is two tasks:
+
+| Task | base | SFT v3 | v3+RL 32 | Why v3+RL got 0 |
+|---|---|---|---|---|
+| TR04-GO-001 | 0.942 | 0.398 | 0 | No submission. It ran out of its 300k-token context after 26 turns. Its reasoning used 291k tokens, and it never ran `wb.py submit`, although TASK.md says to submit a first candidate early. Base submitted at command 18 (4 submissions in all), SFT v3 at command 6. All three hit the context limit in the end; only v3+RL had nothing submitted. |
+| TR04-HORIZON-001 | 1.000 | 1.000 | 0 (raw 1.000) | It solved the task (raw score 1.0), but WeightBench's audit quarantined the run: flags forward_chain_runtime and forward_pass_suspect. It loaded `net.npz` and multiplied the weights with numpy by hand (8 forward chains), outside WeightBench's metered forward path. Base and SFT v3 solved it with no flags. |
+
+So the WRITE collapse comes from behaviour, not missing skill: it never submitted on one task, and broke a benchmark rule on another. Both are one sample each, so they are noisy. Runs: h1g `wb_results/TR04-*__cmd-ckpt-v3rl-0032__s0__r0` (base in h1g; SFT v3 in h2f).
