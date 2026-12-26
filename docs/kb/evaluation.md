@@ -129,3 +129,9 @@ SFT v1 failed it (about 80 tokens per prompt differed in the tool definition). S
 - All of it is on `docs/results.html` (monitor `/results`).
 - **SFT v3 (`ckpt-v3-0248`) WeightBench, finished 11:23 a.m. IST 26 Dec on #2:** 42 tasks; track-mean **0.325** (38 tasks 0.348; ignoring private-reasoning flags 0.367); plain task mean 0.330. Tracks READ 0.555, FIX 0.287, META 0.388, WRITE 0.254, SYSTEMS 0.140. Best of our checkpoints and above every open model we ran (glm5.3-flash 0.297); below Claude Haiku 5.5 (0.402, published). RL on top of it (ckpt-v3rl-0032) fell to 0.262, losing most of WRITE (0.019).
 - Pack h2f (with `~/wb_results`) verified on the Mac at 11:34 a.m. IST (2.8 GB). #2 stays up for the small-model eval.
+
+### Small models (MiniCPM5-2B, LFM3-1.7B) on the fault eval: why 0 repairs (26 Dec, 12:00 p.m. IST, ~100 of 400 records)
+- Behaviour (score.py): MiniCPM thinking off: 82% repeated calls, 80% of attempts stuck, first error at call 1, recovers from 10% of errors. MiniCPM thinking on: 54% of calls error. LFM: 35% of calls error, few repeats. Qwen4 base: 7% errors, 15% stuck.
+- They mostly never reach the model: an attempt's target model ran at least once in 3/26 MiniCPM-off, 5/15 MiniCPM-on, 12/31 LFM-off and 15/32 LFM-on attempts (Qwen4 base 95/99).
+- Main failure modes: they read `practice` and `expected` as folders and search the disk for them (FileNotFoundError, NotADirectoryError); they call `from_pretrained` to load a model that is already loaded as `model` (LFM in ~2/3 of attempts); MiniCPM repeats one identical call 30+ times; they call the API wrongly (`model.generate(tok.encode(...))` on a list); and they claim a fix that was never made (LFM off 11/31). Weight or config edits in 0 MiniCPM attempts, 3 + 6 LFM.
+- Read: at 2B and smaller, the bottleneck is following the tool contract (variables, objects already loaded), not fault diagnosis.
