@@ -844,3 +844,7 @@ RL MAX_LEN 65536 (coordinator's call).
   - eval explorer groups for SFT v3 + RL, the open models and thinking-on base.
 - `ops/winddown/run_explorer.sh` runs it against unpacked archives.
 - **#3 (sensible-resin) terminated at 3:22 p.m. IST**, after h3g (5.7 GB) checked out on the Mac. h3g holds the 41 WeightBench runs of `ckpt-rl-0032` and its score file. **No Lambda GPUs are left running.** Final packs on the Mac: h1, h1f, h1g, h1wb, h2, h2f, h3, h3f, h3g, about 60 GB. A read-only overlap audit was started to find packs fully covered by later ones; nothing is deleted without the user's yes.
+
+### 26 Dec, 6:49 p.m. IST: early archive packs deleted on the Mac (user's OK)
+- The overlap audit (`weight-bourne-archive/pack-audit.md`) hashed every file in all 9 packs. In h1, h1f, h2, h3 and h3f, all files but 20 are also in a kept pack with the same content (SHA-256). The 20: 11 earlier copies of growing logs, 3 identical files under another name, and 6 older versions of 4 files whose newer versions are kept. All 20 were copied to `weight-bourne-archive/kept-from-early-packs/` (13 MB) before deletion.
+- On the user's yes, h1, h1f, h2, h3 and h3f were deleted, freeing 38.1 GB. Kept: h1g, h2f, h3g (final pack from each server) and h1wb (WeightBench results), 21.9 GB in all. These are now the only copy of the project data.
