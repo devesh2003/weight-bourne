@@ -235,6 +235,8 @@ class Page(BaseHTTPRequestHandler):
             body, kind = json.dumps(dict(now=time.time(), hosts=state)).encode(), "application/json"
         elif u.path == "/data":
             body, kind = open(f"{HERE}/data.html", "rb").read(), "text/html; charset=utf-8"
+        elif u.path == "/results":
+            body, kind = open(f"{HERE}/results.html", "rb").read(), "text/html; charset=utf-8"
         elif u.path == "/episodes":
             body, kind = open(f"{HERE}/episodes.html", "rb").read(), "text/html; charset=utf-8"
         else:

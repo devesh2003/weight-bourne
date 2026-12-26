@@ -761,3 +761,14 @@ RL MAX_LEN 65536 (coordinator's call).
 - Replaced by `ops/winddown/chain2b.sh`: it waits for `~/q_sarvam_done`, then runs the step-32 eval, then WeightBench on `ckpt-v3-0248`, then pack h2f. If vLLM fails it touches `q_eval32_failed` instead of `q_eval32_done`.
 - Sarvam progress at 4:46 a.m.: glm5.3-flash 100/100 done, glm5.3 93, deepseekv4.1-flash 65. #3's three v3+RL evals: 58–61 of 100.
 - Effect: #2's step-32 eval and WeightBench start ~1.5 h later than planned.
+
+### 26 Dec, 8:14–9:45 a.m. IST: #1's WeightBench wrote into the original folder; results page
+- chain1's WeightBench on `ckpt-v3rl-0032` (4:42–8:13 a.m.) ended "Stopped early", with every task "interrupted" and 0 runs found in `~/wb_q`.
+- Cause: `~/wb_q` was a copy of `~/weightbench`, but its `.venv` keeps absolute paths (`#!/home/ubuntu/weightbench/...` shebangs, the editable-install `.pth`). The harness therefore ran from the original and wrote its 42 run folders into `~/weightbench/weightbench-oss/runs`, plus eval/probe cache files under `artifacts/*/seed0/private/`. That broke the rule that `~/weightbench` on #1 is not touched. Nothing there was overwritten: the writes were new run folders and new cache files. #1 is due to be destroyed, and only results are archived (user, 26 Dec).
+- The wb_q runner looked for results in its own folder, found none, and marked each task interrupted. All 42 runs have `result.json`. Official score **0.294** (0.327 ignoring private-reasoning flags) vs base 0.267 (0.349). 3 tasks hit GPU OOM (vLLM at 0.82 = 65.8 GiB plus the task processes): TR02-LOOP-003, TR02-LOOP-004, TR03-PAIR-003. #2 and #3 had 2–3 such tasks each.
+- The runs were copied to `~/wb_results` on #1 with `scores_ckpt-v3rl-0032.txt`; they go into pack h1g.
+- **Lesson:** a copied Python venv still points at the original's paths. Use a fresh venv, or `--copies` plus a reinstall, before treating a copy as separate.
+- think1 (thinking-on base fault eval) failed at 8:17 a.m.: base + MTP at util 0.56 left 1.63 GiB KV cache, and 2.37 GiB was needed for max len 300,000. `ops/winddown/think1b.sh` serves the base with `NO_SPEC=1` (no MTP, as the LoRA serves do; speculative decoding does not change outputs). Started 9:41 a.m.
+- Fault eval, all 13 models scored together on #3 (`~/allruns/score_all.txt`, same 84 A+B faults, 0 found weak): base 14/84 (17%); SFT v3 19 (23%); v3+RL steps 8/16/24/32: 15/18/13/13; RL only steps 8/16/24/32: 14/16/15/15; deepseekv4.1-flash 20 (24%), glm5.3 17 (20%), glm5.3-flash 14 (17%). The open models ran with thinking on, Qwen with it off.
+- WeightBench on #1, all models (official / ignoring private-reasoning flags): reference 0.892, glm5.3-flash 0.306/0.391, ckpt-v3rl-0032 0.294/0.327, deepseekv4.1-flash 0.284/0.360, qwen4 base 0.267/0.349, glm5.3 0.217/0.352, qwen38-27b 0.212/0.212, baseline 0.173.
+- Results page: `docs/results.html`, served by the monitor at `/results` and kept as a private artifact.

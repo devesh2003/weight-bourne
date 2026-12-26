@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checkpoint results</title>
+<meta name="claude:search" content="A scorecard of model results: WeightBench scores and a 100-fault model-repair eval for fine-tuned Qwen4 checkpoints (SFT, RL, SFT plus RL) next to open models. Horizontal bars and tables compare each model, with notes on how each number was measured. Like a leaderboard or benchmark results page.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f6fb,#070f26);--panel:light-dark(#fff,#0e1a3a);--ink:light-dark(#0b1f4b,#e8ecf7);--mute:light-dark(#4a5878,#a3aecb);--line:light-dark(#dde3ef,#22305a);--band:#0b1f4b;--hot:#e0115f;--ours:light-dark(#2f5bd3,#7ea0ff);--other:light-dark(#8a96b3,#6c7899)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.08;margin:0}
+h1{font-size:clamp(28px,4.6vw,46px);font-weight:700}
+h2{font-size:clamp(22px,3vw,30px);font-weight:700;margin-bottom:6px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+header{background:var(--band);color:#fff;padding:34px 0 30px}
+header p{color:#c9d3ee;max-width:70ch;margin:12px 0 0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-top:24px}
+.fig{background:#13295f;border-radius:10px;padding:14px 16px}
+.fig b{display:block;font:700 34px/1.1 "Red Hat Display",sans-serif}
+.fig b.hot{color:#ff5c96}
+.fig span{color:#c9d3ee;font-size:14px}
+section{padding:34px 0 8px}
+.lede{color:var(--mute);max-width:75ch;margin:0 0 18px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px}
+.bars{display:grid;gap:7px}
+.row{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr) 64px;gap:12px;align-items:center;font-size:15px}
+.row .n{overflow-wrap:anywhere}
+.row .n small{display:block;color:var(--mute);font-size:13px}
+.track{height:18px;background:light-dark(#eef1f8,#16234a);border-radius:4px;position:relative}
+.fill{height:100%;border-radius:0 4px 4px 0;background:var(--other)}
+.fill.ours{background:var(--ours)}.fill.best{background:var(--hot)}
+.fill.ref{background:light-dark(#c5cde0,#3a4870)}
+.pend{color:var(--mute);font-size:14px;font-style:italic}
+.v{text-align:end;font-variant-numeric:tabular-nums;font-weight:700}
+.key{display:flex;flex-wrap:wrap;gap:16px;font-size:14px;color:var(--mute);margin:0 0 14px}
+.key i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:end;white-space:nowrap;font-variant-numeric:tabular-nums}
+th{font-weight:700;color:var(--mute);font-size:13px}
+th:first-child,td:first-child{text-align:start}
+tr.grp td{background:light-dark(#eef1f8,#16234a);font-weight:700;text-align:start;color:var(--mute);font-size:13px}
+td.hi{color:var(--hot);font-weight:700}
+.notes{color:var(--mute);font-size:14.5px;max-width:80ch}
+.notes li{margin:6px 0}
+footer{padding:20px 0 40px;color:var(--mute);font-size:13px}
+pre,.scroll{overflow-x:auto}
+@media(max-width:600px){table{font-size:13px}.scroll .name{position:sticky;inset-inline-start:0;width:36vw;background:var(--panel)}.row{grid-template-columns:minmax(0,130px) minmax(0,1fr) 52px;gap:8px;font-size:14px}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<h1>SFT v3 is our best fault repairer; RL on top gave that back but nudged WeightBench up</h1>
+<p>Qwen4-35B-A3B checkpoints next to open models, on WeightBench (42 tasks) and our 100-fault WeightSmith repair eval. As of 26 Dec, 9:45 a.m. IST. Two WeightBench runs are still going.</p>
+<div class="figs">
+<div class="fig"><b class="hot">23%</b><span>SFT v3 faults repaired (A+B), vs 17% base</span></div>
+<div class="fig"><b>15%</b><span>SFT v3 + RL step 32, repaired</span></div>
+<div class="fig"><b class="hot">0.294</b><span>SFT v3 + RL step 32 on WeightBench, vs 0.267 base</span></div>
+<div class="fig"><b>0.306</b><span>best open model on WeightBench (glm5.3-flash)</span></div>
+</div>
+</div></header>
+
+<main class="wrap">
+<section>
+<h2>WeightBench: official score</h2>
+<p class="lede">Mean over 42 tasks, 0 to 1; flagged runs count as 0. Every run had thinking on (effort high). The open models ran 2 samples per task; our checkpoints ran 1.</p>
+<div class="key"><span><i style="background:var(--hot)"></i>our best</span><span><i style="background:var(--ours)"></i>our checkpoints</span><span><i style="background:var(--other)"></i>other models</span><span><i style="background:light-dark(#c5cde0,#3a4870)"></i>floors</span></div>
+<div class="panel"><div class="bars" id="wb"></div></div>
+<div class="scroll" style="margin-top:14px"><table id="wbt"></table></div>
+</section>
+
+<section>
+<h2>Fault eval: share of A+B faults repaired</h2>
+<p class="lede">84 planted faults in classes A and B, the same set for every model; the fault is repaired only when every hidden test passes again. Up to 40 tool calls. The Qwen models ran with thinking off, the open models with thinking on (the GLM models refuse thinking off).</p>
+<div class="key"><span><i style="background:var(--hot)"></i>our best</span><span><i style="background:var(--ours)"></i>our checkpoints</span><span><i style="background:var(--other)"></i>base and other models</span></div>
+<div class="panel"><div class="bars" id="fe"></div></div>
+<div class="scroll" style="margin-top:14px"><table id="fet"></table></div>
+</section>
+
+<section>
+<h2>How to read this</h2>
+<ul class="notes">
+<li>Each A+B fault is about 1.2 points. A gap of 5 points is about 4 faults, so differences under that are within noise.</li>
+<li>WeightBench for our checkpoints is one sample per task. The step-32 gain over the base (0.294 vs 0.267) is small for one sample.</li>
+<li>"Ignoring private-reasoning flags" scores runs whose only flags came from the model's hidden reasoning. The official column counts them as 0.</li>
+<li>Stuck = the same call 3 times in a row at least once in the attempt. Cap hit = the attempt used all 40 calls. SFT-based checkpoints get stuck far more than the base or RL-only.</li>
+<li>Steps 8–32 of "SFT v3 + RL" are RL steps started from SFT v3 checkpoint 248. "RL only" is RL from the base model.</li>
+<li>SFT v3 + RL step 32's WeightBench runs finished, but their runner marked them interrupted. The 42 scored results are real and are used here. 3 of its tasks hit a GPU out-of-memory error (TR02-LOOP-003, TR02-LOOP-004, TR03-PAIR-003); the other WeightBench runs had 2–3 such tasks too.</li>
+<li>Still running: WeightBench on SFT v3 (35 of 42 tasks done) and on RL step 32 (36 of 42), plus the base model's fault eval with thinking on.</li>
+</ul>
+</section>
+</main>
+<footer class="wrap">Sources: WeightBench <code>show_scores.py</code>; fault eval <code>score.py</code> over all 13 models' records together. Raw outputs are in each server's final archive.</footer>
+
+<script>
+{
+const WB=[
+ {n:"reference",s:"floor",o:.892,p:.892,k:"ref"},
+ {n:"glm5.3-flash",s:"open model",o:.306,p:.391},
+ {n:"SFT v3 + RL step 32",s:"ckpt-v3rl-0032",o:.294,p:.327,k:"best"},
+ {n:"deepseekv4.1-flash",s:"open model",o:.284,p:.360},
+ {n:"Qwen4-35B-A3B base",s:"qwen4-35b-a3b",o:.267,p:.349},
+ {n:"glm5.3",s:"open model",o:.217,p:.352},
+ {n:"Qwen3.8-27B",s:"qwen38-27b",o:.212,p:.212},
+ {n:"baseline",s:"floor",o:.173,p:.173,k:"ref"},
+ {n:"SFT v3",s:"ckpt-v3-0248",pend:"running, 35 of 42 tasks",k:"ours"},
+ {n:"RL only step 32",s:"ckpt-rl-0032",pend:"running, 36 of 42 tasks",k:"ours"}];
+const FE=[
+ ["Base",[["Qwen4-35B-A3B base","qwen4-35b-a3b",14,26,"6/7","0/8",15,81]]],
+ ["SFT v3, then RL",[["SFT v3","ckpt-v3-0248",19,23,"7/7","0/8",40,67,"best"],["SFT v3 + RL step 8","ckpt-v3rl-0008",15,21,"8/8","0/8",49,68],["SFT v3 + RL step 16","ckpt-v3rl-0016",18,28,"6/8","0/8",41,83],["SFT v3 + RL step 24","ckpt-v3rl-0024",13,16,"7/8","0/8",35,76],["SFT v3 + RL step 32","ckpt-v3rl-0032",13,19,"5/8","0/8",45,81]]],
+ ["RL only, from base",[["RL step 8","ckpt-rl-0008",14,16,"6/8","0/8",11,88],["RL step 16","ckpt-rl-0016",16,21,"4/8","2/8",9,82],["RL step 24","ckpt-rl-0024",15,19,"3/8","0/8",11,87],["RL step 32","ckpt-rl-0032",15,21,"6/8","0/8",9,87]]],
+ ["Open models (thinking on)",[["deepseekv4.1-flash","deepseekv4.1-flash-1214",20,21,"8/8","2/8",0,96,"o"],["glm5.3","glm5.3",17,23,"8/8","0/8",19,87,"o"],["glm5.3-flash","glm5.3-flash",14,19,"7/8","1/8",12,79,"o"]]]];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const bar=(n,sub,w,val,cls)=>`<div class="row"><div class="n">${esc(n)}<small>${esc(sub)}</small></div><div class="track">${w==null?"":`<div class="fill ${cls||""}" style="width:${w}%"></div>`}</div><div class="v">${val}</div></div>`;
+const ourWB=s=>/^ckpt-/.test(s);
+document.getElementById("wb").innerHTML=WB.map(r=>r.pend?`<div class="row"><div class="n">${esc(r.n)}<small>${esc(r.s)}</small></div><div class="pend">${esc(r.pend)}</div><div class="v">–</div></div>`:bar(r.n,r.s,r.o*100,r.o.toFixed(3),r.k||(ourWB(r.s)?"ours":""))).join("");
+document.getElementById("wbt").innerHTML=`<tr><th>Model</th><th>Official</th><th>Ignoring private-reasoning flags</th><th>Samples per task</th></tr>`+WB.map(r=>`<tr><td class="name">${esc(r.n)}</td><td${r.k==="best"?' class="hi"':""}>${r.pend?"–":r.o.toFixed(3)}</td><td>${r.pend?"–":r.p.toFixed(3)}</td><td>${r.k==="ref"?"–":r.pend?"1, running":/open/.test(r.s)?2:1}</td></tr>`).join("");
+const all=FE.flatMap(g=>g[1]);
+document.getElementById("fe").innerHTML=all.map(r=>{const pct=Math.round(r[2]/84*100);return bar(r[0],r[1],pct/30*100,pct+"%",r[8]==="best"?"best":(r[8]==="o"||r[1]==="qwen4-35b-a3b")?"":"ours")}).join("");
+document.getElementById("fet").innerHTML=`<tr><th>Model</th><th>A+B repaired</th><th>Rate</th><th>Report half</th><th>E1 kept</th><th>E2 kept</th><th>Stuck</th><th>Cap hit</th></tr>`+FE.map(g=>`<tr class="grp"><td colspan="8">${esc(g[0])}</td></tr>`+g[1].map(r=>`<tr><td class="name">${esc(r[0])}</td><td>${r[2]}/84</td><td${r[8]==="best"?' class="hi"':""}>${Math.round(r[2]/84*100)}%</td><td>${r[3]}%</td><td>${r[4]}</td><td>${r[5]}</td><td>${r[6]}%</td><td>${r[7]}%</td></tr>`).join("")).join("");
+}
+</script>
+</body>
+</html>
