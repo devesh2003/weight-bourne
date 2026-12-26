@@ -165,3 +165,9 @@ layers; at 128k the embedding + 32 of 40 layers (block swap). SFT/RL at `MAX_LEN
 ### 26 Dec, 11:15 a.m. IST: #2 and #3 stay up for the small-model eval
 - The small-model fault eval (MiniCPM5-2B, LFM3-1.7B, thinking off and on), started from another session, runs on #3 (tmux `small`, ends with SMALLEVAL_DONE). It also joins #2 after chain2b's QUEUE2_DONE (`~/smalleval/join2.sh`, ends with SMALLEVAL2_DONE), sharing #3's fault list.
 - Neither #2 nor #3 is destroyed when its final pack verifies; they stay up until the user decides. #1 is still destroyed after pack h1g is verified on the Mac.
+
+### 26 Dec, 11:55 a.m. IST: small-model eval scratched; finishing the stopped runs
+- The user scratched the small-model eval. It was stopped on #2 and #3 (tmux small, smallhelp, smallsync, sv-*). Its partial records (140 of 400) were moved from `~/ckpt_eval/runs` to `~/ckpt_eval/scrapped_small/` on both, so `score.py`'s weak-fault rule doesn't read them.
+- #3: `ops/winddown/chain3b.sh` resumes WeightBench on `ckpt-rl-0032`. `run_server.sh` skips the 37 finished runs and does the other 5 (TR02-LOOP-003/004, TR03-PAIR-001/003/005). Then collect, then pack h3g.
+- #2: `ops/winddown/think2.sh` joins the thinking-on base fault eval from the other end of the job list (`~/ckpt_eval/reverse`), served the same way as on #1 (base, no MTP, util 0.56). `ops/winddown/thinksync.sh` on #1 copies records both ways every 45 s. Records are written as `.tmp` and renamed, so only whole files move. #1 had 51 of 100 at the start.
+- Lesson again: `pkill -f <word>` inside `ssh '...'` kills the ssh's own shell when the word is in the command line (exit 255).
