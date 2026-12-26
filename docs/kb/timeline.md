@@ -828,3 +828,9 @@ RL MAX_LEN 65536 (coordinator's call).
   - Tokens are counted with Qwen4's `tokenizer.json`, copied from #1 into `explorer/tokenizer/`. On real transcript text it matched vLLM's count exactly (1,333 tokens).
   - Fixed: the token counter read tool-call code only from `function.arguments`, but eval records keep it in `arguments`, so code counted as 0.
   - Eval explorer: added groups for SFT v3 + RL (`ckpt-v3rl-*`), the open models and thinking-on base.
+
+### 26 Dec, 2:35 p.m. IST: fault-eval case analysis written
+- Read-only analysis of the archived fault-eval records of 15 runs (base, SFT v3 ×3, RL ×4, v3rl ×4, 3 open models). Report: [eval-case-analysis.md](eval-case-analysis.md).
+- All known A+B totals reproduce (base 14, v3-0248 19, v3rl 15/18/13/13, rl 14/16/15/15, deepseek 20, glm5.3 17, glm5.3-flash 14).
+- 45 of 84 faults were repaired by no run; A4, A6, A7, A8 and A10 got 0 of 540 attempts. A5 and B2 are 68% of all repairs. Gains and losses between checkpoints are not significant (base → v3-0248: 9 gained, 4 lost).
+- Main failure: the model is left unchanged (51–63 of 64–73 fails per model), mostly without ever naming the planted tensor. Healthy quirks (Qwen3/SmolLM norm weights, Qwen2.5 k_proj biases) are often taken for damage. SFT v3 lines loop (stuck 35–49%) and end episodes on a prose reply. 26 fixes were lost on save, 20 of them through the rotary embedding.
