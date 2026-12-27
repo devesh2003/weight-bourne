@@ -418,6 +418,8 @@ Sources: `sft3/v3data/train.jsonl` (431 rows), the SFT v3 generated episodes (`s
 | for comparison: A5 | 86 | 81 | | | 8/8 |
 | for comparison: B2 | 50 | 49 | | | 4/7 |
 
+Note: the rows that are not successful repairs are recovery rows (131 of the 455 train + validation rows). They come from failed episodes and train one turn only: the first fix after the model's own code error (e.g. a shape error, then a working call). Every other turn is context with no loss, and the row stops there, so they hold no repair. Their outcomes: failed_hidden 100, class_check 15, lost_on_save 9, other 7. The kept rows train 5,296 of their 6,883 turns.
+
 - **Every success came from a hinted episode** (guided, or guided takeover after the hint started). Expert mode (no hints) kept 0 episodes for all five, so the base model can't do these alone. The training rows keep the action, such as negating a matrix, rolling the embedding table or swapping two layers, but the reasoning that led to it was the hint, which isn't saved.
 - **Too few examples:** 2–9 successful rows per fault type (0 for A8), against 81 for A5 and 49 for B2. Training success counts track eval results, except A11 (34 rows, 0/8; see the follow-up above).
 - **Statistics can't see these faults.** Sign flips and reordered rows, layers or embeddings keep every norm and range. The model's default checks (norms, std, NaN, zero rows) all return "normal". It then takes healthy quirks for damage, for example clamping Qwen2.5 `k_proj.bias` in A4 and A6 episodes, or loops until the 40-call limit.
