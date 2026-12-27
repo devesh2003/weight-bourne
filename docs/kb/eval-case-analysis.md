@@ -403,3 +403,27 @@ Scan of `sft3/v3data/train.jsonl` (431 rows; from pack h1g):
 - Outside A11, only 6 rows run a sweep of every matrix (A3 ×4, A4, E2).
 - 3 A11 rows have the user blame attention. In 2 of them the spike really was in `o_proj`, and the report says "your suspicion was correct". Only 1 (sft2-003804) shows the hunch being wrong: it scans attention first, then `down_proj`, and finds layer 9.
 - So the data teaches the SVD scan, but rarely teaches the model to check past a user's wrong lead.
+
+## Follow-up (27 Dec): the five fault types no checkpoint solved (A4, A6, A7, A8, A10) against SFT v3
+
+Sources: `sft3/v3data/train.jsonl` (431 rows), the SFT v3 generated episodes (`sft3/gen/eps`) and the eval records. Successful repairs ("kept") per fault type:
+
+| Fault | Training rows | Successful repairs in training | Generated episodes | Kept (all hinted) | v3-0248 eval |
+|---|---|---|---|---|---|
+| A4 flipped signs | 28 | 9 | 213 | 18 (8%) | 0/8 |
+| A6 layers out of order | 15 | 4 | 231 | 6 (3%) | 0/8 |
+| A7 rotary reordering | 14 | 2 | 220 | 6 (3%) | 0/4 |
+| A8 shifted rows/heads | 10 | 0 | 212 | 0 | 0/8 |
+| A10 embedding rows | 13 | 5 | 192 | 7 (4%) | 0/8 |
+| for comparison: A5 | 86 | 81 | | | 8/8 |
+| for comparison: B2 | 50 | 49 | | | 4/7 |
+
+- **Every success came from a hinted episode** (guided, or guided takeover after the hint started). Expert mode (no hints) kept 0 episodes for all five, so the base model can't do these alone. The training rows keep the action, such as negating a matrix, rolling the embedding table or swapping two layers, but the reasoning that led to it was the hint, which isn't saved.
+- **Too few examples:** 2–9 successful rows per fault type (0 for A8), against 81 for A5 and 49 for B2. Training success counts track eval results, except A11 (34 rows, 0/8; see the follow-up above).
+- **Statistics can't see these faults.** Sign flips and reordered rows, layers or embeddings keep every norm and range. The model's default checks (norms, std, NaN, zero rows) all return "normal". It then takes healthy quirks for damage, for example clamping Qwen2.5 `k_proj.bias` in A4 and A6 episodes, or loops until the 40-call limit.
+- **Eval episodes almost never try the repair.** Episodes that ran the repair code at all, per model:
+  - A4: 0/8 for base, think, v3-0248, rl-0032 and v3rl-0032.
+  - A6: 0/8 for all of them.
+  - A7: one episode, v3-0248.
+  - A10: up to 3/8, for base.
+  - Most v3-0248 episodes end at the 40-call limit with the run budget mostly unused. The kept training rows needed 8–37 calls even with hints.
