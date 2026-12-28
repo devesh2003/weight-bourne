@@ -467,3 +467,18 @@ Keep the SFT v3 approach (hinted generation, the base model writes every turn) a
 - The decision is not in the visible text. Hint dependence is largest on early turns (+0.109 nats/token for turns <= 5,
   vs +0.065 overall), where the route is chosen. Ask the model to state the reason in its own words when a hint is used,
   check that the reason is in the saved text, and drop or mask turns with a large with/without-hint logprob gap.
+
+## Note (28 Dec): published data volumes for agent SFT, against our fault types
+
+From published papers (looked up 28 Dec, not run by us):
+- AgentTuning (arXiv 2310.12823): 1,866 filtered trajectories over 6 tasks, 122-538 per task.
+- SWE-Gym (arXiv 2412.21139): 491 successful trajectories still improving at 491, limited by sampling compute;
+  adding 868 on-policy trajectories from the fine-tuned model lowered SWE-Bench Lite.
+- FireAct (arXiv 2310.05915): 500 trajectories gave large gains; a re-run with 162-512 examples did not beat prompting.
+- LIMO (arXiv 2502.03387): 817 examples suffice when the knowledge is already in the base model (elicitation).
+- Yuan et al. (arXiv 2308.01825): more distinct reasoning paths give more gain; log-linear in data size.
+
+Our reading: about 100-300 successful, varied trajectories per fault type is the range where agent SFT clearly works.
+Below about 100 results are mixed. Our fault types that base already solves (A5, B2, E1) fit the elicitation case and
+did well at 33-81. The ones base scores 0 on need the upper end. At current hinted yield, 200 successes needs about
+2,350 episodes (A4), 5,500 (A10), 7,500 (A6, A7), so raising yield matters more than running more episodes.
