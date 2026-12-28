@@ -456,3 +456,14 @@ and the eval pass counts (8 faults per type, 4 for A7; records deduplicated acro
   (A5 18, E1 10, B2 8). Fault types whose successes were almost all hinted gained little at 30-41 rows.
 - No fault type that base scored 0 on moved above 1/8 after SFT or RL.
 - 8 faults per type is too few to tell 1/8 from 3/8 apart (standard error about 0.15-0.18 near the middle).
+
+## Correction (28 Dec): drop "train on solve()'s scripted trajectories"
+
+The 27 Dec recommendation to use `solve()`'s scripted trajectories directly (or hand-written ones) contradicts the
+23 Dec ablation in [sft-v2.md](sft-v2.md): scripted turns taught copying and re-running code (stuck 38% vs 15%).
+Keep the SFT v3 approach (hinted generation, the base model writes every turn) and fix its two weak points:
+- Yield on the hard fault types. Hinted success rates: A4 18/213, A6 6/231, A7 6/220, A10 7/192, A8 0/212.
+  About 40 successes per type needs roughly 470 (A4), 1,100 (A10), 1,500 (A6, A7) episodes; A8 needs stronger hints first.
+- The decision is not in the visible text. Hint dependence is largest on early turns (+0.109 nats/token for turns <= 5,
+  vs +0.065 overall), where the route is chosen. Ask the model to state the reason in its own words when a hint is used,
+  check that the reason is in the saved text, and drop or mask turns with a large with/without-hint logprob gap.
