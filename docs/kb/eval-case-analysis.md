@@ -429,3 +429,30 @@ Note: the rows that are not successful repairs are recovery rows (131 of the 455
   - A7: one episode, v3-0248.
   - A10: up to 3/8, for base.
   - Most v3-0248 episodes end at the 40-call limit with the run budget mostly unused. The kept training rows needed 8–37 calls even with hints.
+
+## Follow-up (28 Dec): successful training rows per fault type against the eval
+
+Kept rows in `sft3/v3data/train.jsonl` (431 rows) per fault type, how many of those came from expert mode (no hints),
+and the eval pass counts (8 faults per type, 4 for A7; records deduplicated across packs, no copies disagreed).
+
+| Fault | Kept rows | Of which unhinted | Target models | Base | v3-0248 | v3rl-0032 |
+|---|---|---|---|---|---|---|
+| A5 | 81 | 18 | 5 | 5/8 | 8/8 | 4/8 |
+| B2 | 49 | 8 | 5 | 6/8 | 5/8 | 4/8 |
+| A3 | 41 | 1 | 5 | 1/8 | 2/8 | 3/8 |
+| A11 | 34 | 1 | 5 | 0/8 | 0/8 | 1/8 |
+| E1 | 33 | 10 | 5 | 6/8 | 7/8 | 5/8 |
+| A1 | 30 | 3 | 5 | 1/8 | 1/8 | 0/8 |
+| B1 | 16 | 5 | 5 | 1/8 | 3/8 | 1/8 |
+| A4 | 9 | 0 | 4 | 0/8 | 0/8 | 0/8 |
+| A10 | 5 | 0 | 4 | 0/8 | 0/8 | 0/8 |
+| E2 | 5 | 0 | 3 | 0/8 | 0/8 | 0/8 |
+| A6 | 4 | 0 | 3 | 0/8 | 0/8 | 0/8 |
+| A7 | 2 | 0 | 2 | 0/4 | 0/4 | 0/4 |
+| A8 | 0 | 0 | 0 | 0/8 | 0/8 | 0/8 |
+
+- Count alone did not predict the eval. A3 (41), A11 (34) and A1 (30) gained 0-1 over base; B1 (16) gained 2.
+- The fault types that scored well were the ones the base model already solved, and that had unhinted successes
+  (A5 18, E1 10, B2 8). Fault types whose successes were almost all hinted gained little at 30-41 rows.
+- No fault type that base scored 0 on moved above 1/8 after SFT or RL.
+- 8 faults per type is too few to tell 1/8 from 3/8 apart (standard error about 0.15-0.18 near the middle).
