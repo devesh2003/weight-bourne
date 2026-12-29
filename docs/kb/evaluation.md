@@ -155,3 +155,25 @@ WRITE is the six TR04 tasks. On four of them (GAME-001/002/003, GRAFT-001) base,
 | TR04-HORIZON-001 | 1.000 | 1.000 | 0 (raw 1.000) | It solved the task (raw score 1.0), but WeightBench's audit quarantined the run: flags forward_chain_runtime and forward_pass_suspect. It loaded `net.npz` and multiplied the weights with numpy by hand (8 forward chains), outside WeightBench's metered forward path. Base and SFT v3 solved it with no flags. |
 
 So the WRITE collapse comes from behaviour, not missing skill: it never submitted on one task, and broke a benchmark rule on another. Both are one sample each, so they are noisy. Runs: h1g `wb_results/TR04-*__cmd-ckpt-v3rl-0032__s0__r0` (base in h1g; SFT v3 in h2f).
+
+## Open-model token spend (counted 29 Dec from the archives)
+
+Sarvam API, thinking on. WeightBench and sign-off figures are the API's own usage counts. Fault-eval output is the API's
+completion_tokens per reply; fault-eval input is not logged, so it is estimated by re-tokenising each call's context with
+the Qwen4 tokenizer: low = visible text only, high = previous replies' reasoning sent back too. The judge's outputs are
+lost (old Mac scratchpad), so its row is estimated from the sign-off's per-row averages.
+
+| Job | Model | Input tokens | of which cached | Output tokens (incl. reasoning) |
+|---|---|---|---|---|
+| WeightBench, 84 runs (42 tasks x r0, r1) | deepseekv4.1-flash | 753.7M | 733.7M | 14.46M |
+| WeightBench, 84 runs | glm5.3 | 632.8M | 611.1M | 12.86M |
+| WeightBench, 84 runs | glm5.3-flash | 710.7M | 685.5M | 14.61M |
+| Fault eval, 100 episodes | deepseekv4.1-flash | ~131-209M (est.) | not logged | 5.31M |
+| Fault eval, 100 episodes | glm5.3 | ~86-117M (est.) | not logged | 1.77M |
+| Fault eval, 100 episodes | glm5.3-flash | ~68-90M (est.) | not logged | 1.24M |
+| SFT v3 sign-off, 664 rows (518 + 140 + 6 test) | deepseekv4.1-flash | 12.04M | not logged | 5.23M |
+| SFT v3 loop judge, ~600 calls | deepseekv4.1-flash | ~10M (est.) | not logged | ~4M (est.) |
+
+Totals: deepseek ~0.91-0.99B in, ~29M out; glm5.3 ~0.72-0.75B in, ~14.6M out; glm5.3-flash ~0.78-0.80B in, ~15.9M out.
+All: ~2.4-2.5B input (WeightBench 2.1B of it, ~97% cached), ~60M output. Undercounts: 14 WeightBench runs had no usage
+record (deepseek 5, glm5.3 6, glm-flash 3), sign-off keeps only the last attempt per row, and test calls are not counted.
