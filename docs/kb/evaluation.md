@@ -249,3 +249,15 @@ success was longer than 64k.
   across 18 harness variants 41.2. No Codex result. Read through a summarising fetch agent.
 - Our own data point: SFT v3 (trained with `run_python` only) ran WeightBench through a shell-command agent: 0.325 vs
   base 0.255. FIX track 0.233 -> 0.287; one sample per task, so transfer of the repair skill is not established.
+
+## Using Codex CLI as the agent: what would change (researched 31 Dec, nothing built or run)
+
+- vLLM has a [Codex page](https://raw.githubusercontent.com/vllm-project/vllm/main/docs/serving/integrations/codex.md): custom provider with `wire_api = "responses"`, plus `--enable-auto-tool-choice` and a tool parser.
+- WeightBench has a [built-in `codex` adapter](https://raw.githubusercontent.com/Aayush-Marasini/WeightBench/main/docs/running-agents.md). A self-hosted endpoint for it is undocumented (egress
+  allowlist is OpenAI hosts). The same page says `cmd` runs are excluded from its report and leaderboard; ours used `cmd`.
+- WeightSmith: swap only `solve()` in `eval/ws_eval.py`; expose `run_python` as an HTTP MCP server calling `S.call`.
+  [Codex config](https://learn.chatgpt.com/docs/config-file/config-reference): `features.shell_tool`, `web_search = "disabled"`, `tool_timeout_sec` (default 60; our calls run up to 600 s),
+  `model_instructions_file`, `model_context_window`, `tool_output_token_limit`. No documented switch for `apply_patch` or
+  the plan tool, no temperature/top_p/seed, no turn cap, no token ids or logprobs.
+- Codex must run isolated from the WeightSmith files (hidden tests and faults are on the same machine).
+- Read through summarising fetch agents; not tested.
