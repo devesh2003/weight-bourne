@@ -231,3 +231,21 @@ No study found that trains agents at ~64k and tests at 128k-256k. Nearest result
 
 Our eval episodes over 64k tokens (of 100, approximate): base 3, v3 18, rl-32 7, v3rl-32 8, deepseek 27. No Qwen
 success was longer than 64k.
+
+## Harnesses: what others used, and whether a one-tool skill transfers (checked 31 Dec)
+
+| source | what drove the editing model |
+|---|---|
+| MIT runs (Astra) | Codex CLI, its own tools off, their own harness |
+| Hornik, physics (Opus) | Claude Code with its Bash tool |
+| Cenrax (Opus) | their own loop on the Claude API |
+| Bench-DoReMi | own loop through an API gateway (read from run records) |
+| IWIBench | four fixed tools |
+| OpenWSP (2611.36676) | own environment; Claude via Claude Code, GPT via Codex, open models via chat endpoint; CLI tools off |
+| 2612.27474 | custom sandbox |
+
+- [Harness Scaling](https://arxiv.org/html/2610.29458) (RL, Qwen3-30B-A3B, general agent tasks, not weight editing):
+  on Claude Code, mean of three benchmarks (our average of Table 1): base 32.0, trained in one harness 35.4, trained
+  across 18 harness variants 41.2. No Codex result. Read through a summarising fetch agent.
+- Our own data point: SFT v3 (trained with `run_python` only) ran WeightBench through a shell-command agent: 0.325 vs
+  base 0.255. FIX track 0.233 -> 0.287; one sample per task, so transfer of the repair skill is not established.
