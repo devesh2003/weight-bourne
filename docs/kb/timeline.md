@@ -848,3 +848,18 @@ RL MAX_LEN 65536 (coordinator's call).
 ### 26 Dec, 6:49 p.m. IST: early archive packs deleted on the Mac (user's OK)
 - The overlap audit (`weight-bourne-archive/pack-audit.md`) hashed every file in all 9 packs. In h1, h1f, h2, h3 and h3f, all files but 20 are also in a kept pack with the same content (SHA-256). The 20: 11 earlier copies of growing logs, 3 identical files under another name, and 6 older versions of 4 files whose newer versions are kept. All 20 were copied to `weight-bourne-archive/kept-from-early-packs/` (13 MB) before deletion.
 - On the user's yes, h1, h1f, h2, h3 and h3f were deleted, freeing 38.1 GB. Kept: h1g, h2f, h3g (final pack from each server) and h1wb (WeightBench results), 21.9 GB in all. These are now the only copy of the project data.
+
+## 30 Dec: episode totals (recounted from the archived records)
+
+| stage | episodes | kept | used for training |
+|---|---|---|---|
+| SFT v1 (scripted) | 1,383 attempts | 1,089 | 902 examples |
+| SFT v2 | 1,219 with a transcript (1,264 records) | 254 | 271 rows |
+| SFT v3 | 2,156 with a transcript (2,851 records, 572 server errors) | 638 | 455 approved rows |
+| RL only, 32 steps | 1,200 rollouts (1 excluded) | 428 | 32 updates |
+| SFT v3 + RL, 32 steps | 1,536 rollouts | 605 | 32 updates |
+
+SFT v1 and the training-row numbers are from the KB; the rest were recounted from `sft2/gen/eps`, `sft3/gen/eps` and the two
+`metrics.jsonl` files in the archive packs.
+- The Notion connector first in this session (one workspace) could not open the WeightMender page (`object_not_found`); a
+  second connector for the other workspace was still `pending`, so the page is not updated yet.
