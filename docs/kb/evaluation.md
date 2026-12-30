@@ -261,3 +261,8 @@ success was longer than 64k.
   the plan tool, no temperature/top_p/seed, no turn cap, no token ids or logprobs.
 - Codex must run isolated from the WeightSmith files (hidden tests and faults are on the same machine).
 - Read through summarising fetch agents; not tested.
+
+Design preference (user, 31 Dec; not built yet): keep Codex's own shell and file tools instead of a `run_python` MCP tool,
+no episode token cap, and the 40-call cap may go. Consequences: the faulty model lives as files in a work folder and is
+loaded per command; Codex must run in a container holding only that folder (healthy weights, hidden tests and fault code
+must be unreachable); add a wall-clock limit per episode; rerun the base model under the same setup for comparison.
