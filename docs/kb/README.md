@@ -40,6 +40,7 @@ Results tables are in the [repo README](../../README.md#results-26-dec-2026) and
 | [rlvr.md](rlvr.md) | GRPO, rewards, leakage guards, the readiness audit, the rollout bug |
 | [evaluation.md](evaluation.md) | eval set, probe, behaviour metrics, scoring, WeightBench |
 | [eval-case-analysis.md](eval-case-analysis.md) | fault-eval episodes of 15 runs: class × model matrix, per-fault gains and losses, failure modes, case studies |
+| [wsp-approach.md](wsp-approach.md) | how GPT Astra and Claude Opus edit weights (public transcripts) against how our step-32 agents do it |
 | [infrastructure.md](infrastructure.md) | machines by role, generation pipeline, monitor and eval explorer, relay, wind-down archive |
 | [rlvr-speed-audit.md](rlvr-speed-audit.md) | where RL step time goes, and the speed changes in `rl_next/` |
 | [gh200-arm-audit.md](gh200-arm-audit.md) | the ARM (GH200) port audit, stopped by the user |

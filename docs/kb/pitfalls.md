@@ -105,3 +105,7 @@ apart; check fault hashes too (`eval_faults.txt`).
   every setting in the launch script or log it at start.
 - **Briefs that ask agents to write "reasoning" text for training data can trip Anthropic's safeguards**
   (`reasoning_extraction`): all three hand-writing agents were stopped. Frame such work as diagnostic notes and code.
+- **The sandbox lets the model print the harness source (`/worker.py`)** (found 30 Dec in the eval records): 20 of 100
+  base thinking-on runs, 2 base, 3 rl-32, 1 v3rl-32. It holds no hidden tests, fault or pass rule, and no sign it
+  inflated any kept count, but two runs removed the run-counting hook. Hide it before the next eval
+  ([wsp-approach.md](wsp-approach.md)).
