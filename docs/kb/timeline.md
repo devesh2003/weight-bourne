@@ -863,3 +863,14 @@ SFT v1 and the training-row numbers are from the KB; the rest were recounted fro
 `metrics.jsonl` files in the archive packs.
 - The Notion connector first in this session (one workspace) could not open the WeightMender page (`object_not_found`); a
   second connector for the other workspace was still `pending`, so the page is not updated yet.
+
+## 30 Dec: SFT v1 and v2 eval results (rescored from the archived records, `eval/score.py` rules)
+
+| checkpoint | faults | repaired | base on the same faults | stuck |
+|---|---|---|---|---|
+| SFT v1 `ckpt-0200` | 84 A+B | 6 | 14 | 46% |
+| SFT v1 `ckpt-1697` | 54 A+B (partial sweep) | 0 | 7 | 91% |
+| SFT v2 `ckpt-v2-0266` | 25-fault probe (all classes) | 3 | 2 | 20% |
+
+- On the A+B faults of that probe alone, SFT v2 and base tie at 1 of 21. Neither v1 nor v2 was run on WeightBench.
+- The WeightMender Notion page (second workspace connector) now has these rows in its "Final benchmarks" table.
