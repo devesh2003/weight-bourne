@@ -392,3 +392,93 @@ Other open-only faults:
   failure reports state plainly that the model is not fixed.
 - **Thinking off is a handicap** for every Qwen run here. Per [timeline.md](timeline.md) (26 Dec, 1:47 p.m.), base with
   thinking on reaches 21/84 on these faults. Those records were not part of this analysis.
+
+## Follow-up (27 Dec): does SFT v3 teach the singular-value scan for A11?
+
+Prompted by eval episode `h1-ckpt-v3rl-0032/A11_qwen3-06b_903000`. There the user's report blamed attention, but the planted rank-2 spike was in `mlp.down_proj` of layers 8, 12 and 13. The model took Qwen3's normal layer-0 `k_norm` values for damage. It then lost 31 calls to a forward hook that raised before `h.remove()` and so stayed attached. It changed nothing.
+
+Scan of `sft3/v3data/train.jsonl` (431 rows; from pack h1g):
+- 45 rows are A11 (9 on qwen3-06b); 34 are kept and 11 failed_hidden. 36 of the 45 call SVD, and 27 run it over every layer. Of the 11 failed rows, 9 never call SVD.
+- The scan usually comes after a norm anomaly (first SVD call around call 7), not as a first sweep of every matrix.
+- Outside A11, only 6 rows run a sweep of every matrix (A3 ×4, A4, E2).
+- 3 A11 rows have the user blame attention. In 2 of them the spike really was in `o_proj`, and the report says "your suspicion was correct". Only 1 (sft2-003804) shows the hunch being wrong: it scans attention first, then `down_proj`, and finds layer 9.
+- So the data teaches the SVD scan, but rarely teaches the model to check past a user's wrong lead.
+
+## Follow-up (27 Dec): the five fault types no checkpoint solved (A4, A6, A7, A8, A10) against SFT v3
+
+Sources: `sft3/v3data/train.jsonl` (431 rows), the SFT v3 generated episodes (`sft3/gen/eps`) and the eval records. Successful repairs ("kept") per fault type:
+
+| Fault | Training rows | Successful repairs in training | Generated episodes | Kept (all hinted) | v3-0248 eval |
+|---|---|---|---|---|---|
+| A4 flipped signs | 28 | 9 | 213 | 18 (8%) | 0/8 |
+| A6 layers out of order | 15 | 4 | 231 | 6 (3%) | 0/8 |
+| A7 rotary reordering | 14 | 2 | 220 | 6 (3%) | 0/4 |
+| A8 shifted rows/heads | 10 | 0 | 212 | 0 | 0/8 |
+| A10 embedding rows | 13 | 5 | 192 | 7 (4%) | 0/8 |
+| for comparison: A5 | 86 | 81 | | | 8/8 |
+| for comparison: B2 | 50 | 49 | | | 4/7 |
+
+Note: the rows that are not successful repairs are recovery rows (131 of the 455 train + validation rows). They come from failed episodes and train one turn only: the first fix after the model's own code error (e.g. a shape error, then a working call). Every other turn is context with no loss, and the row stops there, so they hold no repair. Their outcomes: failed_hidden 100, class_check 15, lost_on_save 9, other 7. The kept rows train 5,296 of their 6,883 turns.
+
+- **Every success came from a hinted episode** (guided, or guided takeover after the hint started). Expert mode (no hints) kept 0 episodes for all five, so the base model can't do these alone. The training rows keep the action, such as negating a matrix, rolling the embedding table or swapping two layers, but the reasoning that led to it was the hint, which isn't saved.
+- **Too few examples:** 2–9 successful rows per fault type (0 for A8), against 81 for A5 and 49 for B2. Training success counts track eval results, except A11 (34 rows, 0/8; see the follow-up above).
+- **Statistics can't see these faults.** Sign flips and reordered rows, layers or embeddings keep every norm and range. The model's default checks (norms, std, NaN, zero rows) all return "normal". It then takes healthy quirks for damage, for example clamping Qwen2.5 `k_proj.bias` in A4 and A6 episodes, or loops until the 40-call limit.
+- **Eval episodes almost never try the repair.** Episodes that ran the repair code at all, per model:
+  - A4: 0/8 for base, think, v3-0248, rl-0032 and v3rl-0032.
+  - A6: 0/8 for all of them.
+  - A7: one episode, v3-0248.
+  - A10: up to 3/8, for base.
+  - Most v3-0248 episodes end at the 40-call limit with the run budget mostly unused. The kept training rows needed 8–37 calls even with hints.
+
+## Follow-up (28 Dec): successful training rows per fault type against the eval
+
+Kept rows in `sft3/v3data/train.jsonl` (431 rows) per fault type, how many of those came from expert mode (no hints),
+and the eval pass counts (8 faults per type, 4 for A7; records deduplicated across packs, no copies disagreed).
+
+| Fault | Kept rows | Of which unhinted | Target models | Base | v3-0248 | v3rl-0032 |
+|---|---|---|---|---|---|---|
+| A5 | 81 | 18 | 5 | 5/8 | 8/8 | 4/8 |
+| B2 | 49 | 8 | 5 | 6/8 | 5/8 | 4/8 |
+| A3 | 41 | 1 | 5 | 1/8 | 2/8 | 3/8 |
+| A11 | 34 | 1 | 5 | 0/8 | 0/8 | 1/8 |
+| E1 | 33 | 10 | 5 | 6/8 | 7/8 | 5/8 |
+| A1 | 30 | 3 | 5 | 1/8 | 1/8 | 0/8 |
+| B1 | 16 | 5 | 5 | 1/8 | 3/8 | 1/8 |
+| A4 | 9 | 0 | 4 | 0/8 | 0/8 | 0/8 |
+| A10 | 5 | 0 | 4 | 0/8 | 0/8 | 0/8 |
+| E2 | 5 | 0 | 3 | 0/8 | 0/8 | 0/8 |
+| A6 | 4 | 0 | 3 | 0/8 | 0/8 | 0/8 |
+| A7 | 2 | 0 | 2 | 0/4 | 0/4 | 0/4 |
+| A8 | 0 | 0 | 0 | 0/8 | 0/8 | 0/8 |
+
+- Count alone did not predict the eval. A3 (41), A11 (34) and A1 (30) gained 0-1 over base; B1 (16) gained 2.
+- The fault types that scored well were the ones the base model already solved, and that had unhinted successes
+  (A5 18, E1 10, B2 8). Fault types whose successes were almost all hinted gained little at 30-41 rows.
+- No fault type that base scored 0 on moved above 1/8 after SFT or RL.
+- 8 faults per type is too few to tell 1/8 from 3/8 apart (standard error about 0.15-0.18 near the middle).
+
+## Correction (28 Dec): drop "train on solve()'s scripted trajectories"
+
+The 27 Dec recommendation to use `solve()`'s scripted trajectories directly (or hand-written ones) contradicts the
+23 Dec ablation in [sft-v2.md](sft-v2.md): scripted turns taught copying and re-running code (stuck 38% vs 15%).
+Keep the SFT v3 approach (hinted generation, the base model writes every turn) and fix its two weak points:
+- Yield on the hard fault types. Hinted success rates: A4 18/213, A6 6/231, A7 6/220, A10 7/192, A8 0/212.
+  About 40 successes per type needs roughly 470 (A4), 1,100 (A10), 1,500 (A6, A7) episodes; A8 needs stronger hints first.
+- The decision is not in the visible text. Hint dependence is largest on early turns (+0.109 nats/token for turns <= 5,
+  vs +0.065 overall), where the route is chosen. Ask the model to state the reason in its own words when a hint is used,
+  check that the reason is in the saved text, and drop or mask turns with a large with/without-hint logprob gap.
+
+## Note (28 Dec): published data volumes for agent SFT, against our fault types
+
+From published papers (looked up 28 Dec, not run by us):
+- AgentTuning (arXiv 2310.12823): 1,866 filtered trajectories over 6 tasks, 122-538 per task.
+- SWE-Gym (arXiv 2412.21139): 491 successful trajectories still improving at 491, limited by sampling compute;
+  adding 868 on-policy trajectories from the fine-tuned model lowered SWE-Bench Lite.
+- FireAct (arXiv 2310.05915): 500 trajectories gave large gains; a re-run with 162-512 examples did not beat prompting.
+- LIMO (arXiv 2502.03387): 817 examples suffice when the knowledge is already in the base model (elicitation).
+- Yuan et al. (arXiv 2308.01825): more distinct reasoning paths give more gain; log-linear in data size.
+
+Our reading: about 100-300 successful, varied trajectories per fault type is the range where agent SFT clearly works.
+Below about 100 results are mixed. Our fault types that base already solves (A5, B2, E1) fit the elicitation case and
+did well at 33-81. The ones base scores 0 on need the upper end. At current hinted yield, 200 successes needs about
+2,350 episodes (A4), 5,500 (A10), 7,500 (A6, A7), so raising yield matters more than running more episodes.

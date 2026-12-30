@@ -155,3 +155,57 @@ WRITE is the six TR04 tasks. On four of them (GAME-001/002/003, GRAFT-001) base,
 | TR04-HORIZON-001 | 1.000 | 1.000 | 0 (raw 1.000) | It solved the task (raw score 1.0), but WeightBench's audit quarantined the run: flags forward_chain_runtime and forward_pass_suspect. It loaded `net.npz` and multiplied the weights with numpy by hand (8 forward chains), outside WeightBench's metered forward path. Base and SFT v3 solved it with no flags. |
 
 So the WRITE collapse comes from behaviour, not missing skill: it never submitted on one task, and broke a benchmark rule on another. Both are one sample each, so they are noisy. Runs: h1g `wb_results/TR04-*__cmd-ckpt-v3rl-0032__s0__r0` (base in h1g; SFT v3 in h2f).
+
+## Open-model token spend (counted 29 Dec from the archives)
+
+Sarvam API, thinking on. WeightBench and sign-off figures are the API's own usage counts. Fault-eval output is the API's
+completion_tokens per reply; fault-eval input is not logged, so it is estimated by re-tokenising each call's context with
+the Qwen4 tokenizer: low = visible text only, high = previous replies' reasoning sent back too. The judge's outputs are
+lost (old Mac scratchpad), so its row is estimated from the sign-off's per-row averages.
+
+| Job | Model | Input tokens | of which cached | Output tokens (incl. reasoning) |
+|---|---|---|---|---|
+| WeightBench, 84 runs (42 tasks x r0, r1) | deepseekv4.1-flash | 753.7M | 733.7M | 14.46M |
+| WeightBench, 84 runs | glm5.3 | 632.8M | 611.1M | 12.86M |
+| WeightBench, 84 runs | glm5.3-flash | 710.7M | 685.5M | 14.61M |
+| Fault eval, 100 episodes | deepseekv4.1-flash | ~131-209M (est.) | not logged | 5.31M |
+| Fault eval, 100 episodes | glm5.3 | ~86-117M (est.) | not logged | 1.77M |
+| Fault eval, 100 episodes | glm5.3-flash | ~68-90M (est.) | not logged | 1.24M |
+| SFT v3 sign-off, 664 rows (518 + 140 + 6 test) | deepseekv4.1-flash | 12.04M | not logged | 5.23M |
+| SFT v3 loop judge, ~600 calls | deepseekv4.1-flash | ~10M (est.) | not logged | ~4M (est.) |
+
+Totals: deepseek ~0.91-0.99B in, ~29M out; glm5.3 ~0.72-0.75B in, ~14.6M out; glm5.3-flash ~0.78-0.80B in, ~15.9M out.
+All: ~2.4-2.5B input (WeightBench 2.1B of it, ~97% cached), ~60M output. Undercounts: 14 WeightBench runs had no usage
+record (deepseek 5, glm5.3 6, glm-flash 3), sign-off keeps only the last attempt per row, and test calls are not counted.
+
+## Episode length against the context cap (counted 30 Dec)
+
+Caps: 30,000 tokens (SFT v2/v3 generation), 28,000 (RL rollouts), 32,768 per row (SFT training), none in eval.
+
+- SFT generation: 1,385 of 2,156 v3 episodes (64%) and 758 of 1,219 v2 episodes (62%) passed the 30k cap. Kept: 21%
+  of v3 episodes that passed it, 45% of those under it (harder faults also run longer, so this is not causal).
+- RL: 296 of 480 audited episodes stopped at 28k ([rlvr-speed-audit.md](rlvr-speed-audit.md)).
+- Eval, 84 A+B faults (visible text and code re-counted with the Qwen4 tokenizer, reasoning excluded; approximate):
+
+| Model | Median tokens | Kept that ended past 30k | Longest kept |
+|---|---|---|---|
+| base | 35k | 2 of 14 | 38k |
+| ckpt-v3-0248 | 45k | 5 of 19 | 64k |
+| ckpt-rl-0032 | 35k | 8 of 15 | 52k |
+| ckpt-v3rl-0032 | 39k | 6 of 13 | 58k |
+| deepseek | 51k | 16 of 20 | 76k |
+| glm5.3 | 32k | 6 of 17 | 60k |
+| glm5.3-flash | 27k | 4 of 14 | 48k |
+
+"Ended past 30k" includes checking after the fix, so it does not show each repair needed it.
+
+Public runs (their own logged usage, medians; different tasks, mostly adding abilities):
+
+| Source | Editor, target | Runs | Model calls | Peak context | Output tokens | Input summed over calls |
+|---|---|---|---|---|---|---|
+| hornik | Opus 5.5, Qwen3-0.6B | 4 | 57 | 69k | 41k | 2.0M |
+| cenrax | Opus 5.5, Qwen3.5-0.8B | 4 | 29 | 119k | 23k | 1.8M |
+| iwi | GPT-6 Astra (low), Gemma-3-4B | 30 | 17 | 57k (49k is the harness's first call) | 2k | 0.9M |
+| physics | Opus 5.5, 423M jet transformer | 3 | 124 | 379k | 281k | 26M |
+| DoReMi main | Opus 5.5, small classifiers | 23 | - | not logged | 9k | 100k |
+| DoReMi main | GPT-6 Astra, small classifiers | 23 | - | not logged | 1k | 21k |
