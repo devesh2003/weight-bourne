@@ -177,3 +177,35 @@ lost (old Mac scratchpad), so its row is estimated from the sign-off's per-row a
 Totals: deepseek ~0.91-0.99B in, ~29M out; glm5.3 ~0.72-0.75B in, ~14.6M out; glm5.3-flash ~0.78-0.80B in, ~15.9M out.
 All: ~2.4-2.5B input (WeightBench 2.1B of it, ~97% cached), ~60M output. Undercounts: 14 WeightBench runs had no usage
 record (deepseek 5, glm5.3 6, glm-flash 3), sign-off keeps only the last attempt per row, and test calls are not counted.
+
+## Episode length against the context cap (counted 30 Dec)
+
+Caps: 30,000 tokens (SFT v2/v3 generation), 28,000 (RL rollouts), 32,768 per row (SFT training), none in eval.
+
+- SFT generation: 1,385 of 2,156 v3 episodes (64%) and 758 of 1,219 v2 episodes (62%) passed the 30k cap. Kept: 21%
+  of v3 episodes that passed it, 45% of those under it (harder faults also run longer, so this is not causal).
+- RL: 296 of 480 audited episodes stopped at 28k ([rlvr-speed-audit.md](rlvr-speed-audit.md)).
+- Eval, 84 A+B faults (visible text and code re-counted with the Qwen4 tokenizer, reasoning excluded; approximate):
+
+| Model | Median tokens | Kept that ended past 30k | Longest kept |
+|---|---|---|---|
+| base | 35k | 2 of 14 | 38k |
+| ckpt-v3-0248 | 45k | 5 of 19 | 64k |
+| ckpt-rl-0032 | 35k | 8 of 15 | 52k |
+| ckpt-v3rl-0032 | 39k | 6 of 13 | 58k |
+| deepseek | 51k | 16 of 20 | 76k |
+| glm5.3 | 32k | 6 of 17 | 60k |
+| glm5.3-flash | 27k | 4 of 14 | 48k |
+
+"Ended past 30k" includes checking after the fix, so it does not show each repair needed it.
+
+Public runs (their own logged usage, medians; different tasks, mostly adding abilities):
+
+| Source | Editor, target | Runs | Model calls | Peak context | Output tokens | Input summed over calls |
+|---|---|---|---|---|---|---|
+| hornik | Opus 5.5, Qwen3-0.6B | 4 | 57 | 69k | 41k | 2.0M |
+| cenrax | Opus 5.5, Qwen3.5-0.8B | 4 | 29 | 119k | 23k | 1.8M |
+| iwi | GPT-6 Astra (low), Gemma-3-4B | 30 | 17 | 57k (49k is the harness's first call) | 2k | 0.9M |
+| physics | Opus 5.5, 423M jet transformer | 3 | 124 | 379k | 281k | 26M |
+| DoReMi main | Opus 5.5, small classifiers | 23 | - | not logged | 9k | 100k |
+| DoReMi main | GPT-6 Astra, small classifiers | 23 | - | not logged | 1k | 21k |
