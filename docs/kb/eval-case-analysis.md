@@ -482,3 +482,17 @@ Our reading: about 100-300 successful, varied trajectories per fault type is the
 Below about 100 results are mixed. Our fault types that base already solves (A5, B2, E1) fit the elicitation case and
 did well at 33-81. The ones base scores 0 on need the upper end. At current hinted yield, 200 successes needs about
 2,350 episodes (A4), 5,500 (A10), 7,500 (A6, A7), so raising yield matters more than running more episodes.
+
+## 31 Dec: what was never tried, training steps, and narration
+
+- **Never tried (13 Qwen variants, 104 attempts per type, 52 for A7):** no write that negates a flipped matrix (A4),
+  reorders layers (A6), reorders q/k rows (A7), rolls or swaps rows/heads (A8), or moves embedding rows back (A10).
+  Found by code search, checked against successful training episodes. Rows being moved is sometimes raised in comments
+  (mostly A10), not acted on.
+- **Training inside an episode:** gradients are off by default but not locked; the run budget counts forward passes only.
+  The system prompt mentions the price of a training step and does not suggest it. Backward plus weight update:
+  37 of 1,300 Qwen eval attempts (3 kept), 13 of 300 open-model attempts (0 kept), 20 of 2,721 v3 generation episodes
+  (3 kept). Of the 3 kept eval ones, 2 are healthy-model cases that ended unchanged; 1 is a real repair by training
+  (`ckpt-rl-0032/A1_smol-360m_902000`: the two damaged down_proj matrices, fine-tuned on the 16 practice prompts).
+- **Text with tool calls (eval):** base 9%, RL-32 8%, v3-0248 95%, v3-0416 95%, v3rl-32 91%. The private narration
+  hint used in SFT v3 generation is not in eval prompts, so the trained checkpoints narrate without it.
