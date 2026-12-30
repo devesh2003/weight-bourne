@@ -209,3 +209,25 @@ Public runs (their own logged usage, medians; different tasks, mostly adding abi
 | physics | Opus 5.5, 423M jet transformer | 3 | 124 | 379k | 281k | 26M |
 | DoReMi main | Opus 5.5, small classifiers | 23 | - | not logged | 9k | 100k |
 | DoReMi main | GPT-6 Astra, small classifiers | 23 | - | not logged | 1k | 21k |
+
+## Research: train short, test long (searched 30 Dec)
+
+No study found that trains agents at ~64k and tests at 128k-256k. Nearest results:
+
+- [SERA](https://arxiv.org/html/2601.20789v2): coding agent trained on trajectories up to 32k. SWE-bench Verified 49.5% at
+  32k eval, 54.2% at 64k. Their specialised models fell below longer-trained baselines at 64k; the authors put it on the
+  training length. No 64k-trained arm.
+- [ProLong](https://arxiv.org/html/2410.02660v4): after long-context continued pretraining, short SFT data (UltraChat,
+  4.1k max) was enough and adding long synthetic SFT data hurt. In pretraining (not SFT), training at 512k beat 64k when
+  evaluated at 64k (Re-rank 32.9 vs 28.0). Document tasks.
+- [Terminal agents](https://arxiv.org/pdf/2610.05831) (Qwen3-8B): supervision cut at 4k-16k response tokens. Short cuts
+  gave early quitting, 16k over-persisted, 12k solved the most tasks (29 vs 26 at 16k).
+- [Context rot](https://arxiv.org/pdf/2606.29718v2): search agents give up more as context grows (no fine-tuning).
+  Qwen3.5-397B on BrowseComp: summarising at 32k 57.7%, at 64k 41.7%.
+- [MemAgent](https://arxiv.org/abs/2507.02259): RL with a rewritten fixed memory, 8k context on 32k text, holds to 3.5M
+  tokens (<5% loss, abstract). Document QA.
+- [Horizon length](https://arxiv.org/html/2605.02572v1): RL on puzzle games; shorter-horizon training transferred to
+  longer ones (abstract; figures not read).
+
+Our eval episodes over 64k tokens (of 100, approximate): base 3, v3 18, rl-32 7, v3rl-32 8, deepseek 27. No Qwen
+success was longer than 64k.
