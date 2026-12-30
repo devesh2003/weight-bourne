@@ -496,3 +496,11 @@ did well at 33-81. The ones base scores 0 on need the upper end. At current hint
   (`ckpt-rl-0032/A1_smol-360m_902000`: the two damaged down_proj matrices, fine-tuned on the 16 practice prompts).
 - **Text with tool calls (eval):** base 9%, RL-32 8%, v3-0248 95%, v3-0416 95%, v3rl-32 91%. The private narration
   hint used in SFT v3 generation is not in eval prompts, so the trained checkpoints narrate without it.
+
+## 31 Dec: do hinted turns give a reason? (correction to 27 Dec)
+
+27 Dec above says the reasoning behind a hinted repair "was the hint, which isn't saved". That came from the pilot's
+logprob test, not from reading turns. Reading 11 successful hinted A4/A6/A7/A10 episodes: the saved text usually does
+give a reason. When the fix is applied it mostly cites a measured result (a loss drop, a shift score). When the route is
+first raised the reason is often generic ("a classic conversion bug", "a shift would cause this") or only "the statistics
+look normal". What picked that route over others was the hint. Small sample, not an audit of all rows.
