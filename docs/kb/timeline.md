@@ -874,3 +874,12 @@ SFT v1 and the training-row numbers are from the KB; the rest were recounted fro
 
 - On the A+B faults of that probe alone, SFT v2 and base tie at 1 of 21. Neither v1 nor v2 was run on WeightBench.
 - The WeightMender Notion page (second workspace connector) now has these rows in its "Final benchmarks" table.
+
+## 31 Dec: blog post draft
+
+- Draft of a post for the author's blog written as a private document. Nothing published to the site.
+- Numbers come from the KB notes and the saved eval records; behaviour metrics for all runs were recomputed with
+  `eval/behavior.py`, and the RL per-step figures from the two `metrics.jsonl` files in the archive packs.
+- Two points to keep straight, confirmed while checking the draft:
+  - WeightBench ran with `--effort high` (thinking on); the fault eval of every checkpoint ran with thinking off.
+  - In the SFT v2 probe, "3 passed vs 2" includes healthy and unrecoverable cases. On A+B faults it is 1 of 21 for both.
