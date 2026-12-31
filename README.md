@@ -123,7 +123,7 @@ serve/serve_qwen4.sh          # LORA_DIR=~/train/out/adapters to add the checkpo
 serve/start_qwen4_bench.sh
 ```
 
-On a machine, the scripts live at `~/train` (from `sft/`), `~/ckpt_eval` (from `eval/`) and `~/` (from `serve/`). They expect the WeightSmith code at `~/weightsmith_qwen/ds`, the data at `~/dataset_final`, the model at `~/models/Qwen4-35B-A3B-FP8` and WeightBench at `~/weightbench`. None of those are part of this repo.
+On a machine, the scripts live at `~/train` (from `sft/`), `~/ckpt_eval` (from `eval/`) and `~/` (from `serve/`). They expect the WeightSmith code (in [weightsmith/](weightsmith/)) at `~/weightsmith_qwen/ds`, the data at `~/dataset_final`, the model at `~/models/Qwen4-35B-A3B-FP8` and WeightBench at `~/weightbench`. Apart from WeightSmith, none of those are part of this repo.
 
 ## Ground rules
 
