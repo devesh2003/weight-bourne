@@ -28,7 +28,7 @@ Notes:
 | `~/rl` | `rl/` | rollouts, generation, GRPO |
 | `~/sft2`, `~/sft3` | `sft/` | SFT v2 runs and generation (`~/sft2/gen*`), SFT v3 generation (`~/sft3/gen`) |
 
-Not in the repo: WeightSmith code (`~/weightsmith_qwen/ds`), the dataset (`~/dataset_final`), the model
+WeightSmith code is in [weightsmith/](../../weightsmith/) (on a machine: `~/weightsmith_qwen/ds`). Not in the repo: the dataset (`~/dataset_final`), the model
 (`~/models/Qwen4-35B-A3B-FP8`), WeightBench (`~/weightbench`).
 
 ## Serving
