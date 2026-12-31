@@ -504,3 +504,22 @@ logprob test, not from reading turns. Reading 11 successful hinted A4/A6/A7/A10 
 give a reason. When the fix is applied it mostly cites a measured result (a loss drop, a shift score). When the route is
 first raised the reason is often generic ("a classic conversion bug", "a shift would cause this") or only "the statistics
 look normal". What picked that route over others was the hint. Small sample, not an audit of all rows.
+
+## 31 Dec: how many A11 examples, and how to make hinted data teach the reason
+
+**Our A11 data (counted from the records).** v3 generation kept: hinted 52/176 (30%), unhinted 1/47. SVD used at all in the
+8 A11 evals: base 1, base with thinking 4, v3-0248 0, v3-0416 1, rl-32 2, v3rl-16 2, v3rl-32 2, deepseek 6 (2 repaired).
+So 34 kept A11 rows did not teach v3-0248 to try the scan, and trying it is not enough to repair.
+
+**Papers** (* = read through a page summary, not verbatim):
+- Climbing the Ladder (2504.11741): medium problems by SFT size 100/200/500/1K: 8.8/58.8/82.5/93.4%*. Hardest tier stays about 0.
+- SWE-Gym (2412.21139): 491 successful trajectories, no saturation. SkillFactory (2512.04072): SFT on rearranged own samples,
+  then RL, beats RL only (35.7 vs 31.9 overall, 1.5B); 1k rows did as well as 10k (42.1 vs 40.6, 7B); SFT alone did not help.
+- Cognitive Behaviors (2503.01307): priming a behaviour then RL works; wrong solutions that show the behaviour prime as well.
+- STaR (2203.14465): hinted examples added 3.7 points on CommonsenseQA, 0.6 on GSM8K.
+- Privileged Information Distillation (2602.04942): a larger with/without-hint gap goes with worse final results*.
+- Scaf-GRPO (2510.19807): hints only when every rollout fails, abstract first, concrete only if needed.
+
+**Recommendation (our judgement, not built):** about 300 varied A11 successes, with a check at 100. Weakest hint that works,
+phrased as a question about the evidence; reason required in the saved text; drop turns with a large hint gap; include
+faults where the scan finds nothing; then a second round without hints, then RL. First metric: does it try the scan unprompted.
