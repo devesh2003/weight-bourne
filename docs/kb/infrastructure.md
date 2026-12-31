@@ -171,3 +171,15 @@ layers; at 128k the embedding + 32 of 40 layers (block swap). SFT/RL at `MAX_LEN
 - #3: `ops/winddown/chain3b.sh` resumes WeightBench on `ckpt-rl-0032`. `run_server.sh` skips the 37 finished runs and does the other 5 (TR02-LOOP-003/004, TR03-PAIR-001/003/005). Then collect, then pack h3g.
 - #2: `ops/winddown/think2.sh` joins the thinking-on base fault eval from the other end of the job list (`~/ckpt_eval/reverse`), served the same way as on #1 (base, no MTP, util 0.56). `ops/winddown/thinksync.sh` on #1 copies records both ways every 45 s. Records are written as `.tmp` and renamed, so only whole files move. #1 had 51 of 100 at the start.
 - Lesson again: `pkill -f <word>` inside `ssh '...'` kills the ssh's own shell when the word is in the command line (exit 255).
+
+## Precision used, and whether it matters (checked 31 Dec)
+
+- Qwen4-35B-A3B FP8 is used everywhere: generation, evals, RL rollouts, and as the frozen base for SFT and RL (adapters train
+  in bf16). The small target models run in fp32. So data, training and evals share the same FP8 weights.
+- The server's KV cache is `nvfp4` (4-bit), in both `serve/serve_qwen4.sh` and `rl/serve_rl.sh`.
+- Trainer vs server logprob gap over the 32 RL steps: median 0.048 nats/token (RL only), 0.039 (v3+RL). Both sides use FP8
+  weights, so this does not measure FP8 against full precision. That was never measured, nor was the 4-bit cache.
+- Published: FP8 weights are essentially lossless on Llama 3.1 (arXiv 2411.02355). 4-bit KV: NVIDIA says <1% loss; SGLang's
+  SWE-bench Verified 76.2% vs 77.8% with FP8 KV; other tests find drops of about 8 points on long-context retrieval (search
+  summaries, pages not read in full).
+- Suggestion (not decided): keep FP8 weights; test `--kv-cache-dtype fp8` before raising the token cap to 64k+.
