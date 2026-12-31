@@ -183,3 +183,7 @@ layers; at 128k the embedding + 32 of 40 layers (block swap). SFT/RL at `MAX_LEN
   SWE-bench Verified 76.2% vs 77.8% with FP8 KV; other tests find drops of about 8 points on long-context retrieval (search
   summaries, pages not read in full).
 - Suggestion (not decided): keep FP8 weights; test `--kv-cache-dtype fp8` before raising the token cap to 64k+.
+
+## Note (31 Dec)
+
+This repository is public. WeightSmith core and fault classes are not in it.
