@@ -186,9 +186,10 @@ layers; at 128k the embedding + 32 of 40 layers (block swap). SFT/RL at `MAX_LEN
 
 ## Note (31 Dec)
 
-This repository is public. WeightSmith core and fault classes are not in it.
+This repository is public. WeightSmith core, fault classes and test data are on branch `add-weightsmith` (public, pull
+request to main). Its hidden tests and reference solutions are therefore public.
 
 ## Backup (31 Dec)
 
 Episodes, the three final adapters and the SFT rows are backed up to a private Hugging Face repo (15,309 files, hashes
-checked). WeightSmith code and earlier checkpoints are not in it.
+checked). The WeightSmith fault generator and core were added to it the same day; earlier checkpoints are not in it.
