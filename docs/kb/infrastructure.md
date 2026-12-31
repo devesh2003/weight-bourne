@@ -193,3 +193,4 @@ request to main). Its hidden tests and reference solutions are therefore public.
 
 Episodes, the three final adapters and the SFT rows are backed up to a private Hugging Face repo (15,309 files, hashes
 checked). The WeightSmith fault generator and core were added to it the same day; earlier checkpoints are not in it.
+The episodes there are packed as one `episodes.tar.gz` (510 MB, 15,284 files).
