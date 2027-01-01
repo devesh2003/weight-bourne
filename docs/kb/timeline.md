@@ -848,3 +848,36 @@ RL MAX_LEN 65536 (coordinator's call).
 ### 26 Dec, 6:49 p.m. IST: early archive packs deleted on the Mac (user's OK)
 - The overlap audit (`weight-bourne-archive/pack-audit.md`) hashed every file in all 9 packs. In h1, h1f, h2, h3 and h3f, all files but 20 are also in a kept pack with the same content (SHA-256). The 20: 11 earlier copies of growing logs, 3 identical files under another name, and 6 older versions of 4 files whose newer versions are kept. All 20 were copied to `weight-bourne-archive/kept-from-early-packs/` (13 MB) before deletion.
 - On the user's yes, h1, h1f, h2, h3 and h3f were deleted, freeing 38.1 GB. Kept: h1g, h2f, h3g (final pack from each server) and h1wb (WeightBench results), 21.9 GB in all. These are now the only copy of the project data.
+
+### 31 Dec, 3:10 p.m. IST: A11 fault set built and checked
+- New direction: one fault type at a time, starting with A11 (low-rank spike), comparing Qwen4 base with GPT-6.3-Astra and Claude Opus 5.6. Details: [a11-experiment.md](a11-experiment.md).
+- WeightSmith's generator was not available, so an A11 generator and hidden tests were rebuilt from its description. Results will not compare with the old 8-fault A11 numbers.
+- Check over 50 faults: untouched 0/50 pass; reference fix 49/50. The miss (qwen3-06b 902009) could not be repaired at any spike size and is replaced.
+- **Issues found and changed:** the sums grader read the first number in "64 + 35 = 99", so two healthy models scored 0; spikes used small seeds a solver could guess; faults were not proven repairable.
+- **Next:** a formal plan and generator for every fault type, with solutions and graded hints; then the four-solver run.
+
+### 31 Dec, 4:45 p.m. IST: A11 interim results; a false positive in WeightBench's audit
+- A11 so far: GPT-6.3-Astra 45/45, Opus 5.6 44/44, Qwen4 base 14/39 with thinking on and 8/46 with it off. Details: [a11-experiment.md](a11-experiment.md).
+- WeightBench started for Qwen4 base (thinking on), GPT-6.3-Astra and Opus 5.6 with one shared agent. Its audit disqualifies runs that load weights with
+  `np.load` inside their own imported module: 8 GPT and 2 Opus runs so far. Details: [evaluation.md](evaluation.md).
+- The old WeightSmith code is on the branch `add-weightsmith`: reference only, unverified, not to be merged.
+- Post-mortem of the SFT and RL runs started from the raw episodes.
+
+### 31 Dec, 5:05 p.m. IST: A8 (shifted rows) fault set built and checked
+- 50 faults, same targets, solvers and limits as A11, with symptom-only reports. All 50 are broken as planted; a blind reference repairs 27.
+- Main lesson: accepting fixes one at a time rejects correct fixes when several matrices are damaged. Details: [a11-experiment.md](a11-experiment.md).
+
+### 31 Dec, 5:50 p.m. IST: A11 and A8 runs finished
+
+- **A11:** GPT-6.3-Astra 50/50, Opus 5.6 50/50, Qwen4 thinking on 19/50, off 8/50.
+- **A8:** GPT 50/50, Opus 50/50, Qwen4 0/50 in both modes. So A8 training examples cannot come from unaided Qwen4.
+- Details: [a11-experiment.md](a11-experiment.md).
+
+### 1 Jan, 9:15 a.m. IST: WeightBench compared; Experiment 2's first pilot failed its gate
+- **WeightBench, same 33 CPU tasks, mean of tasks:** Fable 5.2 0.588, Opus 5.6 0.545, GPT-6.3-Astra 0.466, Qwen4 base 0.392. Ignoring audit flags GPT is first (0.777). Qwen4's GPU tasks are not run yet. Details: [evaluation.md](evaluation.md).
+- **First A8 pilot (25 faults, 3 approaches):** framework 2 repaired, private note 0, no help 0; the gate is 30%. These are Qwen4's first exact A8 repairs, but both mention the hint, so there is no usable training row yet. Details: [experiment-2-plan.md](experiment-2-plan.md).
+
+### 1 Jan, 4:31 to 5:41 p.m. IST: second and third A8 pilots, both below the gate
+- **Second:** repeating the paragraph makes nearly every run test for a shift (32 of 34), but the tests are built wrongly: 1 repair in 50 runs. Stopped early.
+- **Third:** Qwen checks its own test: 2 repairs in 50 runs, both with paragraph and framework together. No row passes the filter yet.
+- Details: [experiment-2-plan.md](experiment-2-plan.md).

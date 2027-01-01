@@ -42,6 +42,9 @@ Results tables are in the [repo README](../../README.md#results-26-dec-2026) and
 | [eval-case-analysis.md](eval-case-analysis.md) | fault-eval episodes of 15 runs: class × model matrix, per-fault gains and losses, failure modes, case studies |
 | [wsp-approach.md](wsp-approach.md) | how GPT Astra and Claude Opus edit weights (public transcripts) against how our step-32 agents do it |
 | [fault-types.md](fault-types.md) | every fault type: how it is planted, the intended fix, and the model sizes |
+| [a11-experiment.md](a11-experiment.md) | training on one fault type at a time, starting with A11: fault set, checks, findings |
+| [sft-v4-plan.md](sft-v4-plan.md) | evidence behind the A8 plan: what Qwen misses, context and call limits |
+| [experiment-2-plan.md](experiment-2-plan.md) | Experiment 2: A8 only, 400 Qwen-written repairs, SFT, then 64 RL steps; every kind of help tried and the pilot results |
 | [infrastructure.md](infrastructure.md) | machines by role, generation pipeline, monitor and eval explorer, relay, wind-down archive |
 | [rlvr-speed-audit.md](rlvr-speed-audit.md) | where RL step time goes, and the speed changes in `rl_next/` |
 | [gh200-arm-audit.md](gh200-arm-audit.md) | the ARM (GH200) port audit, stopped by the user |

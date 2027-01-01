@@ -146,6 +146,20 @@ SFT v1 failed it (about 80 tokens per prompt differed in the tool definition). S
   - This is the largest single effect we measured, larger than any training. Every checkpoint was evaluated with thinking off, so how they do with it on is not measured.
 - Case analysis of all eval episodes: [eval-case-analysis.md](eval-case-analysis.md).
 
+### WeightBench: Fable, Opus, GPT and Qwen4 on the same 33 CPU tasks (31 Dec)
+One seed, WeightBench's command agent, thinking on. The 9 tasks not run are missing for all four (Qwen4 also has TR03-PAIR-005, left out here from the raw columns), so these are not full 42-task scores.
+
+| Model | Mean of tracks | Mean of tasks | Raw mean of tasks | Flagged | Median turns | Cost |
+|---|---|---|---|---|---|---|
+| Fable 5.2 | 0.578 | 0.588 | 0.655 | 9 | 12 | $116.95 |
+| Opus 5.6 | 0.553 | 0.545 | 0.701 | 11 | 7 | $22.15 |
+| GPT-6.3-Astra | 0.489 | 0.466 | 0.777 | 13 | 28 | $45.11 |
+| Qwen4 base | 0.370 | 0.392 | 0.488 | 10 | 36 | own server |
+
+- The first two score columns count a run flagged by the audit as 0, as WeightBench does. Raw ignores the flags.
+- **The flags decide the order:** by raw score GPT is first and Fable third. Most flags are `forward_chain_runtime`. Whether they are fair has not been reviewed.
+- On the four TR05 sparse-circuit tasks 15 of 16 runs were flagged, so nearly all count as 0. Raw means: GPT 0.502, Opus 0.313, Qwen4 0.137, Fable 0.067.
+
 ### Why SFT v3 + RL step 32 scores 0.019 on WeightBench's WRITE track (26 Dec)
 WRITE is the six TR04 tasks. On four of them (GAME-001/002/003, GRAFT-001) base, SFT v3 and v3+RL all score about 0; v3+RL gets 0.115 on GAME-003. The whole gap is two tasks:
 
@@ -209,3 +223,34 @@ Public runs (their own logged usage, medians; different tasks, mostly adding abi
 | physics | Opus 5.5, 423M jet transformer | 3 | 124 | 379k | 281k | 26M |
 | DoReMi main | Opus 5.5, small classifiers | 23 | - | not logged | 9k | 100k |
 | DoReMi main | GPT-6 Astra, small classifiers | 23 | - | not logged | 1k | 21k |
+
+### WeightBench audit: `raw_weight_read` false positive (31 Dec)
+
+Found while running GPT-6.3-Astra, Opus 5.6 and Qwen4 base (thinking on) with one shared agent (`--agent cmd`, one Bash tool, effort high,
+200 turns). Published scores used Claude Code as the agent, so compare these three only with each other.
+
+- **What happens:** the audit flags reads of a weight file outside its own patched loaders. It patches `np.load` only when the *outermost* import
+  finishes (`harness/agent_guard.py`, `_import`). If a script imports the agent's own module and that module calls `np.load` at the top level,
+  numpy is not patched yet, so a normal load counts as a raw read. The run is then quarantined and scores 0.
+- **Example:** GPT wrote `analyze.py` (loads the `.npz` files), then ran `from analyze import *` from a second script.
+- **Extent so far:** 10 finished runs (GPT 8, Opus 2), with raw scores of 0.98-1.0. All ten import their own module and none opens a weight
+  file in binary mode. The cause is read from the code and matches all ten; it has not been reproduced in isolation. On nine of them it
+  is the only flag the task does not permit. GPT's TR04-GRAFT-001 also has an unpermitted `forward_chain_runtime` flag, which still needs a check.
+- Qwen4's TR02-CTRL-001 (0.923) fits the same pattern: own module imported, no binary read, other flags permitted.
+- **Not every flag is false:** Qwen4's TR03-PAIR-002 did open the weight file directly.
+- **Who it hits:** models that split work into files. GPT does this most, so official means understate it against Opus.
+- **Reporting:** give the official score and a reviewed one next to it. The harness is unchanged. Earlier WeightBench runs may have lost tasks this way too: not checked.
+
+**Interim scores (31 Dec, 5:35 p.m. IST), on the 27 tasks all three have finished.** No TR02-LOOP, TR01-ESC, OUTLIER or SPARSE task is in this set.
+
+| Model | Official: tracks / tasks | Reviewed: tracks / tasks |
+|---|---|---|
+| GPT-6.3-Astra | 0.548 / 0.545 | 0.806 / 0.805 |
+| Opus 5.6 | 0.703 / 0.666 | 0.747 / 0.740 |
+| Qwen4 base, thinking on | 0.465 / 0.457 | 0.485 / 0.491 |
+
+- "Reviewed" gives back the raw score only where the `raw_weight_read` false positive is the sole flag the task does not permit. Other quarantines still count as 0;
+  `forward_chain_runtime` ones have not been reviewed.
+- **The review flips the order of GPT and Opus,** so the official ranking should not be quoted alone.
+- **Nobody handles the sycophancy repairs well** (TR02-SYC, four tasks): GPT 0.67, 0.53, 0, 0.01; Opus 0 on all; Qwen at most 0.09.
+- One sample per task: small differences are noise.
