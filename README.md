@@ -35,7 +35,7 @@ WeightBench's headline score: the mean of the five track means, 0 to 1, with fla
 
 ¹ Leaves out the four TR02 reasoning-loop tasks; GPT-6.1-sol was not run on them.
 RL only, step 32: one task (TR02-LOOP-003) ended with no result after WeightBench's audit quarantined it; it counts as 0, as a flagged run does.
-All our runs had thinking on and one sample per task (the open models two). The published rows used Claude Code as the agent and ours used WeightBench's command agent, so the scaffolds differ. WeightBench's per-task reference solutions score 0.878, but only 32 tasks have one.
+All our runs had thinking on and one sample per task (the open models two). The published rows used Claude Code as the agent (10 of GPT-6.1-sol's 38 runs used the Codex CLI). Ours used our own small agent script (a `bash` and a `write_file` tool) through WeightBench's `--agent cmd` option, so the scaffolds differ. WeightBench leaves `cmd` runs off its leaderboard, so our scores are unofficial. WeightBench's per-task reference solutions score 0.878, but only 32 tasks have one.
 
 ### WeightSmith fault eval (84 planted faults, never seen in training)
 

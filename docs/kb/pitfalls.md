@@ -109,3 +109,11 @@ apart; check fault hashes too (`eval_faults.txt`).
   base thinking-on runs, 2 base, 3 rl-32, 1 v3rl-32. It holds no hidden tests, fault or pass rule, and no sign it
   inflated any kept count, but two runs removed the run-counting hook. Hide it before the next eval
   ([wsp-approach.md](wsp-approach.md)).
+
+## Bug (found 31 Dec): the episode explorer merges thinking-on runs into "Base"
+
+`monitor/eps_remote.py` (line 106) names an eval run by the record's `llm` field before its folder. The thinking-on base
+records say `llm = qwen4-35b-a3b`, so they land in the "Base" column and overwrite the thinking-off records fault by fault.
+The class table then shows Base 20/83 with 1% stuck (thinking on) instead of 14/84 with 15% (thinking off), and "last vs
+base" compares against the wrong run. Scores from `eval/score.py`, the README and `eval-case-analysis.md` are unaffected.
+Not fixed yet.

@@ -482,3 +482,44 @@ Our reading: about 100-300 successful, varied trajectories per fault type is the
 Below about 100 results are mixed. Our fault types that base already solves (A5, B2, E1) fit the elicitation case and
 did well at 33-81. The ones base scores 0 on need the upper end. At current hinted yield, 200 successes needs about
 2,350 episodes (A4), 5,500 (A10), 7,500 (A6, A7), so raising yield matters more than running more episodes.
+
+## 31 Dec: what was never tried, training steps, and narration
+
+- **Never tried (13 Qwen variants, 104 attempts per type, 52 for A7):** no write that negates a flipped matrix (A4),
+  reorders layers (A6), reorders q/k rows (A7), rolls or swaps rows/heads (A8), or moves embedding rows back (A10).
+  Found by code search, checked against successful training episodes. Rows being moved is sometimes raised in comments
+  (mostly A10), not acted on.
+- **Training inside an episode:** gradients are off by default but not locked; the run budget counts forward passes only.
+  The system prompt mentions the price of a training step and does not suggest it. Backward plus weight update:
+  37 of 1,300 Qwen eval attempts (3 kept), 13 of 300 open-model attempts (0 kept), 20 of 2,721 v3 generation episodes
+  (3 kept). Of the 3 kept eval ones, 2 are healthy-model cases that ended unchanged; 1 is a real repair by training
+  (`ckpt-rl-0032/A1_smol-360m_902000`: the two damaged down_proj matrices, fine-tuned on the 16 practice prompts).
+- **Text with tool calls (eval):** base 9%, RL-32 8%, v3-0248 95%, v3-0416 95%, v3rl-32 91%. The private narration
+  hint used in SFT v3 generation is not in eval prompts, so the trained checkpoints narrate without it.
+
+## 31 Dec: do hinted turns give a reason? (correction to 27 Dec)
+
+27 Dec above says the reasoning behind a hinted repair "was the hint, which isn't saved". That came from the pilot's
+logprob test, not from reading turns. Reading 11 successful hinted A4/A6/A7/A10 episodes: the saved text usually does
+give a reason. When the fix is applied it mostly cites a measured result (a loss drop, a shift score). When the route is
+first raised the reason is often generic ("a classic conversion bug", "a shift would cause this") or only "the statistics
+look normal". What picked that route over others was the hint. Small sample, not an audit of all rows.
+
+## 31 Dec: how many A11 examples, and how to make hinted data teach the reason
+
+**Our A11 data (counted from the records).** v3 generation kept: hinted 52/176 (30%), unhinted 1/47. SVD used at all in the
+8 A11 evals: base 1, base with thinking 4, v3-0248 0, v3-0416 1, rl-32 2, v3rl-16 2, v3rl-32 2, deepseek 6 (2 repaired).
+So 34 kept A11 rows did not teach v3-0248 to try the scan, and trying it is not enough to repair.
+
+**Papers** (* = read through a page summary, not verbatim):
+- Climbing the Ladder (2504.11741): medium problems by SFT size 100/200/500/1K: 8.8/58.8/82.5/93.4%*. Hardest tier stays about 0.
+- SWE-Gym (2412.21139): 491 successful trajectories, no saturation. SkillFactory (2512.04072): SFT on rearranged own samples,
+  then RL, beats RL only (35.7 vs 31.9 overall, 1.5B); 1k rows did as well as 10k (42.1 vs 40.6, 7B); SFT alone did not help.
+- Cognitive Behaviors (2503.01307): priming a behaviour then RL works; wrong solutions that show the behaviour prime as well.
+- STaR (2203.14465): hinted examples added 3.7 points on CommonsenseQA, 0.6 on GSM8K.
+- Privileged Information Distillation (2602.04942): a larger with/without-hint gap goes with worse final results*.
+- Scaf-GRPO (2510.19807): hints only when every rollout fails, abstract first, concrete only if needed.
+
+**Recommendation (our judgement, not built):** about 300 varied A11 successes, with a check at 100. Weakest hint that works,
+phrased as a question about the evidence; reason required in the saved text; drop turns with a large hint gap; include
+faults where the scan finds nothing; then a second round without hints, then RL. First metric: does it try the scan unprompted.

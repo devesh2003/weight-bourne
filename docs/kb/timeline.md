@@ -881,3 +881,38 @@ RL MAX_LEN 65536 (coordinator's call).
 - **Second:** repeating the paragraph makes nearly every run test for a shift (32 of 34), but the tests are built wrongly: 1 repair in 50 runs. Stopped early.
 - **Third:** Qwen checks its own test: 2 repairs in 50 runs, both with paragraph and framework together. No row passes the filter yet.
 - Details: [experiment-2-plan.md](experiment-2-plan.md).
+
+## 30 Dec: episode totals (recounted from the archived records)
+
+| stage | episodes | kept | used for training |
+|---|---|---|---|
+| SFT v1 (scripted) | 1,383 attempts | 1,089 | 902 examples |
+| SFT v2 | 1,219 with a transcript (1,264 records) | 254 | 271 rows |
+| SFT v3 | 2,156 with a transcript (2,851 records, 572 server errors) | 638 | 455 approved rows |
+| RL only, 32 steps | 1,200 rollouts (1 excluded) | 428 | 32 updates |
+| SFT v3 + RL, 32 steps | 1,536 rollouts | 605 | 32 updates |
+
+SFT v1 and the training-row numbers are from the KB; the rest were recounted from `sft2/gen/eps`, `sft3/gen/eps` and the two
+`metrics.jsonl` files in the archive packs.
+- The Notion connector first in this session (one workspace) could not open the WeightMender page (`object_not_found`); a
+  second connector for the other workspace was still `pending`, so the page is not updated yet.
+
+## 30 Dec: SFT v1 and v2 eval results (rescored from the archived records, `eval/score.py` rules)
+
+| checkpoint | faults | repaired | base on the same faults | stuck |
+|---|---|---|---|---|
+| SFT v1 `ckpt-0200` | 84 A+B | 6 | 14 | 46% |
+| SFT v1 `ckpt-1697` | 54 A+B (partial sweep) | 0 | 7 | 91% |
+| SFT v2 `ckpt-v2-0266` | 25-fault probe (all classes) | 3 | 2 | 20% |
+
+- On the A+B faults of that probe alone, SFT v2 and base tie at 1 of 21. Neither v1 nor v2 was run on WeightBench.
+- The WeightMender Notion page (second workspace connector) now has these rows in its "Final benchmarks" table.
+
+## 31 Dec: blog post draft
+
+- Draft of a post for the author's blog written as a private document. Nothing published to the site.
+- Numbers come from the KB notes and the saved eval records; behaviour metrics for all runs were recomputed with
+  `eval/behavior.py`, and the RL per-step figures from the two `metrics.jsonl` files in the archive packs.
+- Two points to keep straight, confirmed while checking the draft:
+  - WeightBench ran with `--effort high` (thinking on); the fault eval of every checkpoint ran with thinking off.
+  - In the SFT v2 probe, "3 passed vs 2" includes healthy and unrecoverable cases. On A+B faults it is 1 of 21 for both.

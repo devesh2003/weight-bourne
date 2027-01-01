@@ -125,7 +125,11 @@ SFT v1 failed it (about 80 tokens per prompt differed in the tool definition). S
 - WeightBench's published headline is the **mean of the five track means** (README; matches the official report's baseline 0.189). Our earlier 0.267 / 0.294 were plain means over 42 tasks from `show_scores.py`'s `mean` row.
 - Track-mean, official (flagged = 0), 42 tasks / 38 tasks (no TR02-LOOP): qwen4 base 0.255 / 0.270; ckpt-v3rl-0032 0.262 / 0.294; glm5.3-flash 0.297 / 0.321; deepseekv4.1-flash 0.261 / 0.278; qwen38-27b 0.220 / 0.225; glm5.3 0.210 / 0.210; baseline 0.189 / 0.200; reference 0.878 (32 tasks only).
 - ckpt-v3rl-0032 vs base by track: READ 0.482 vs 0.529, FIX 0.359 vs 0.233, META 0.290 vs 0.189, WRITE 0.019 vs 0.324, SYSTEMS 0.160 vs 0.000.
-- Published in the WeightBench README (Claude Code scaffold, seed 0): GPT-6.1-sol – / 0.568 (38 tasks only), Claude Opus 5.5 0.535 / 0.546, Sonnet 5.5 0.466 / 0.491, Haiku 5.5 0.402 / 0.428, DeepSeek v4-flash 0.215 / 0.232. Different scaffold from ours (WeightBench's command agent), so not strictly like for like.
+- Published in the WeightBench README (Claude Code scaffold, seed 0): GPT-6.1-sol – / 0.568 (38 tasks only), Claude Opus 5.5 0.535 / 0.546, Sonnet 5.5 0.466 / 0.491, Haiku 5.5 0.402 / 0.428, DeepSeek v4-flash 0.215 / 0.232. Different scaffold from ours, so not strictly like for like.
+- **Correction (1 Jan):** we had called our scaffold "WeightBench's command agent". WeightBench has no such agent: `--agent cmd` is a slot for any command-line agent. Ours was our own script, written for the Sarvam chat API and reused with local vLLM: one `bash` tool, one `write_file` tool, `--effort high` for the Qwen4 runs.
+  - WeightBench excludes `cmd` runs from its leaderboard means, so our scores are unofficial.
+  - Published runs: Claude Code for every model, with provider-default effort. GPT-6.1-sol: 28 runs on Claude Code and 10 on Codex CLI (`docs/data/agent-study-v1.csv`), 1 sample, 80-turn cap. Claude models: 2 samples, 200-turn cap.
+  - WeightBench documents pointing its `claude` adapter at a local vLLM server, so a like-for-like rerun is possible.
 - All of it is on `docs/results.html` (monitor `/results`).
 - **SFT v3 (`ckpt-v3-0248`) WeightBench, finished 11:23 a.m. IST 26 Dec on #2:** 42 tasks; track-mean **0.325** (38 tasks 0.348; ignoring private-reasoning flags 0.367); plain task mean 0.330. Tracks READ 0.555, FIX 0.287, META 0.388, WRITE 0.254, SYSTEMS 0.140. Best of our checkpoints and above every open model we ran (glm5.3-flash 0.297); below Claude Haiku 5.5 (0.402, published). RL on top of it (ckpt-v3rl-0032) fell to 0.262, losing most of WRITE (0.019).
 - Pack h2f (with `~/wb_results`) verified on the Mac at 11:34 a.m. IST (2.8 GB). #2 stays up for the small-model eval.
@@ -254,3 +258,60 @@ Found while running GPT-6.3-Astra, Opus 5.6 and Qwen4 base (thinking on) with on
 - **The review flips the order of GPT and Opus,** so the official ranking should not be quoted alone.
 - **Nobody handles the sycophancy repairs well** (TR02-SYC, four tasks): GPT 0.67, 0.53, 0, 0.01; Opus 0 on all; Qwen at most 0.09.
 - One sample per task: small differences are noise.
+
+## Research: train short, test long (searched 30 Dec)
+
+No study found that trains agents at ~64k and tests at 128k-256k. Nearest results:
+
+- [SERA](https://arxiv.org/html/2601.20789v2): coding agent trained on trajectories up to 32k. SWE-bench Verified 49.5% at
+  32k eval, 54.2% at 64k. Their specialised models fell below longer-trained baselines at 64k; the authors put it on the
+  training length. No 64k-trained arm.
+- [ProLong](https://arxiv.org/html/2410.02660v4): after long-context continued pretraining, short SFT data (UltraChat,
+  4.1k max) was enough and adding long synthetic SFT data hurt. In pretraining (not SFT), training at 512k beat 64k when
+  evaluated at 64k (Re-rank 32.9 vs 28.0). Document tasks.
+- [Terminal agents](https://arxiv.org/pdf/2610.05831) (Qwen3-8B): supervision cut at 4k-16k response tokens. Short cuts
+  gave early quitting, 16k over-persisted, 12k solved the most tasks (29 vs 26 at 16k).
+- [Context rot](https://arxiv.org/pdf/2606.29718v2): search agents give up more as context grows (no fine-tuning).
+  Qwen3.5-397B on BrowseComp: summarising at 32k 57.7%, at 64k 41.7%.
+- [MemAgent](https://arxiv.org/abs/2507.02259): RL with a rewritten fixed memory, 8k context on 32k text, holds to 3.5M
+  tokens (<5% loss, abstract). Document QA.
+- [Horizon length](https://arxiv.org/html/2605.02572v1): RL on puzzle games; shorter-horizon training transferred to
+  longer ones (abstract; figures not read).
+
+Our eval episodes over 64k tokens (of 100, approximate): base 3, v3 18, rl-32 7, v3rl-32 8, deepseek 27. No Qwen
+success was longer than 64k.
+
+## Harnesses: what others used, and whether a one-tool skill transfers (checked 31 Dec)
+
+| source | what drove the editing model |
+|---|---|
+| MIT runs (Astra) | Codex CLI, its own tools off, their own harness |
+| Hornik, physics (Opus) | Claude Code with its Bash tool |
+| Cenrax (Opus) | their own loop on the Claude API |
+| Bench-DoReMi | own loop through an API gateway (read from run records) |
+| IWIBench | four fixed tools |
+| OpenWSP (2611.36676) | own environment; Claude via Claude Code, GPT via Codex, open models via chat endpoint; CLI tools off |
+| 2612.27474 | custom sandbox |
+
+- [Harness Scaling](https://arxiv.org/html/2610.29458) (RL, Qwen3-30B-A3B, general agent tasks, not weight editing):
+  on Claude Code, mean of three benchmarks (our average of Table 1): base 32.0, trained in one harness 35.4, trained
+  across 18 harness variants 41.2. No Codex result. Read through a summarising fetch agent.
+- Our own data point: SFT v3 (trained with `run_python` only) ran WeightBench through a shell-command agent: 0.325 vs
+  base 0.255. FIX track 0.233 -> 0.287; one sample per task, so transfer of the repair skill is not established.
+
+## Using Codex CLI as the agent: what would change (researched 31 Dec, nothing built or run)
+
+- vLLM has a [Codex page](https://raw.githubusercontent.com/vllm-project/vllm/main/docs/serving/integrations/codex.md): custom provider with `wire_api = "responses"`, plus `--enable-auto-tool-choice` and a tool parser.
+- WeightBench has a [built-in `codex` adapter](https://raw.githubusercontent.com/Aayush-Marasini/WeightBench/main/docs/running-agents.md). A self-hosted endpoint for it is undocumented (egress
+  allowlist is OpenAI hosts). The same page says `cmd` runs are excluded from its report and leaderboard; ours used `cmd`.
+- WeightSmith: swap only `solve()` in `eval/ws_eval.py`; expose `run_python` as an HTTP MCP server calling `S.call`.
+  [Codex config](https://learn.chatgpt.com/docs/config-file/config-reference): `features.shell_tool`, `web_search = "disabled"`, `tool_timeout_sec` (default 60; our calls run up to 600 s),
+  `model_instructions_file`, `model_context_window`, `tool_output_token_limit`. No documented switch for `apply_patch` or
+  the plan tool, no temperature/top_p/seed, no turn cap, no token ids or logprobs.
+- Codex must run isolated from the WeightSmith files (hidden tests and faults are on the same machine).
+- Read through summarising fetch agents; not tested.
+
+Design preference (user, 31 Dec; not built yet): keep Codex's own shell and file tools instead of a `run_python` MCP tool,
+no episode token cap, and the 40-call cap may go. Consequences: the faulty model lives as files in a work folder and is
+loaded per command; Codex must run in a container holding only that folder (healthy weights, hidden tests and fault code
+must be unreachable); add a wall-clock limit per episode; rerun the base model under the same setup for comparison.
